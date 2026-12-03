@@ -37,6 +37,7 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p api/tsconfig.json && tsc --noEmit -p scripts/tsconfig.recovery.json",
     "typecheck:api": "tsc --noEmit -p api/tsconfig.json",
     "test": "vitest run && npm run test:py",
+    "test:hooks": "bash .claude/hooks/protect-files.test.sh",
     "test:watch": "vitest",
     "eval:chat": "tsx --env-file=.env.local scripts/chat-eval.mts",
     "test:e2e": "playwright test",
