@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "deny": [
+      "Edit(**/.env*)",
+      "Edit(!**/.env.example)",
+      "Edit(!**/.env.sample)",
+      "Edit(!**/.env.template)",
+      "Edit(!**/.env.development)",
+      "Edit(!**/.env.production)",
+      "Read(**/.env*)",
+      "Read(!**/.env.example)",
+      "Read(!**/.env.sample)",
+      "Read(!**/.env.template)",
+      "Read(!**/.env.development)",
+      "Read(!**/.env.production)",
+      "Edit(.claude/settings.json)",
+      "Edit(.claude/settings.local.json)",
+      "Edit(.claude/hooks/**)",
+      "Bash(node * scripts/init-db.mjs*)",
+      "Bash(node scripts/init-db.mjs*)",
+      "Bash(psql *)",
+      "Bash(vercel env pull*)",
+      "Bash(vercel env add*)",
+      "Bash(vercel env rm*)",
+      "Bash(vercel pull*)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit|Read|Grep|Glob|Bash|mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$CLAUDE_PROJECT_DIR/.claude/hooks/protect-files.sh\"; [ -x \"$f\" ] || { echo \"Bloqueado: falta .claude/hooks/protect-files.sh (las protecciones de Claude Code). Avisale a Lucas.\" >&2; exit 2; }; exec \"$f\""
+          }
+        ]
+      }
+    ]
+  }
+}
