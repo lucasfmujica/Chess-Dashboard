@@ -4,6 +4,7 @@ import { useBlunderDrills } from './useBlunderDrills';
 import { useEndgameDrills } from './useEndgameDrills';
 import { useRepertoireMoves } from './useRepertoireMoves';
 import { useConcepts } from './useConcepts';
+import { useGames } from '../context/GamesContext';
 import { isDue, nudgeConfidence } from '../utils/srs';
 import {
   pickDueFirst,
@@ -16,6 +17,7 @@ import {
 import { localDateKey } from '../utils/localDate';
 import { programForDate, type QueueQuota } from '../constants/trainingProgram';
 import { isEngineOnly } from '../constants/maia';
+import { archivedBlitzIds } from '../utils/blitzArchive';
 import type { BlunderDrill } from '../types/blunders';
 import type { EndgameDrill } from '../types/endgames';
 import type { RepertoireLine, RepertoireMove } from '../types/chess';
@@ -134,6 +136,7 @@ export const useDailyQueue = (): UseDailyQueue => {
   const endgames = useEndgameDrills();
   const repertoireMoves = useRepertoireMoves();
   const concepts = useConcepts();
+  const { games } = useGames();
   const [lines, setLines] = useState<RepertoireLine[]>([]);
   const [linesLoading, setLinesLoading] = useState(true);
   const [linesError, setLinesError] = useState<string | null>(null);
@@ -159,10 +162,14 @@ export const useDailyQueue = (): UseDailyQueue => {
 
   // Same cut as the drill tab's "human" filter: a solution no 1900 finds is
   // worth looking at, not worth a Monday slot. Bullet games are not trained.
+  // Blitz viejo de una sola vez: se recalcula cada vez, no se guarda en la base.
+  const blitzArchived = useMemo(
+    () => archivedBlitzIds(blunders.drills, games, concepts.concepts),
+    [blunders.drills, games, concepts.concepts]
+  );
   const trainableBlunders = useMemo(
-    () =>
-      withoutBullet(blunders.drills).filter(d => !isEngineOnly(d)),
-    [blunders.drills]
+    () => withoutBullet(blunders.drills).filter(d => !isEngineOnly(d) && !blitzArchived.has(d.id)),
+    [blunders.drills, blitzArchived]
   );
   const trainableEndgames = useMemo(() => withoutBullet(endgames.drills), [endgames.drills]);
   const reviewableConcepts = useMemo(

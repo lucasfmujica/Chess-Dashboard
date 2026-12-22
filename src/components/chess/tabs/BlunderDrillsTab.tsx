@@ -5,6 +5,9 @@ import BoardFrame from '../BoardFrame';
 import { Chess } from 'chess.js';
 import { ArrowPathIcon } from '@heroicons/react/24/outline';
 import { useBlunderDrills } from '../../../hooks/useBlunderDrills';
+import { useConcepts } from '../../../hooks/useConcepts';
+import useLocalStorage from '../../../hooks/useLocalStorage';
+import { useGames } from '../../../context/GamesContext';
 import { isDue, nextReviewAt } from '../../../utils/srs';
 import { Card } from '../../ui/Card';
 import Badge from '../../ui/Badge';
@@ -28,6 +31,7 @@ import {
   type ErrorType,
 } from '../../../utils/errorType';
 import { gameRhythm, GAME_RHYTHM_LABELS, type GameRhythm } from '../../../utils/gameRhythm';
+import { archivedBlitzIds, SHOW_ARCHIVED_BLITZ_STORAGE_KEY } from '../../../utils/blitzArchive';
 
 /**
  * `calculo` is the coached exercise: sit on the position, write candidates,
@@ -85,6 +89,13 @@ const BlunderDrillsTab = ({ initialDrillId = null, onConsumeInitialDrill }: Blun
     review,
     solve,
   } = useBlunderDrills();
+  const { games } = useGames();
+  const { concepts, loading: conceptsLoading, error: conceptsError } = useConcepts();
+  // Solo se oculta en pantalla: archivar no escribe en la base (ni `archived` ni PUT/DELETE).
+  const [showArchivedBlitz, setShowArchivedBlitz] = useLocalStorage<boolean>(
+    SHOW_ARCHIVED_BLITZ_STORAGE_KEY,
+    false
+  );
   // Solving is the default: this tab is a puzzle trainer that happens to be
   // built from your own games, not a flashcard deck you read.
   const [mode, setMode] = useState<Mode>('solve');
@@ -139,6 +150,23 @@ const BlunderDrillsTab = ({ initialDrillId = null, onConsumeInitialDrill }: Blun
   const errorTypeByIdRef = useRef(errorTypeById);
   errorTypeByIdRef.current = errorTypeById;
 
+  // Sin conceptos cargados (o si fallaron) no se sabe qué posiciones protegen:
+  // no se archiva nada para no ocultar drills de forma transitoria.
+  const conceptsUnknown = conceptsLoading || !!conceptsError;
+  const archivedBlitzSet = useMemo(
+    () => (conceptsUnknown ? new Set<string>() : archivedBlitzIds(drills, games, concepts)),
+    [drills, games, concepts, conceptsUnknown]
+  );
+  // Ref y no dependencia, igual que el tipo de error: responder un drill cambia
+  // `drills` y no debe reconstruir la cola.
+  const archivedBlitzRef = useRef(archivedBlitzSet);
+  archivedBlitzRef.current = archivedBlitzSet;
+  // Lo que Lucas ve como "sus" drills: sin archivados salvo que prenda el toggle.
+  const visibleDrills = useMemo(
+    () => (showArchivedBlitz ? drills : drills.filter(d => !archivedBlitzSet.has(d.id))),
+    [drills, archivedBlitzSet, showArchivedBlitz]
+  );
+
   // Drill que debe quedar primero en la próxima reconstrucción de la cola; la
   // reconstrucción lo consume, así que filtros posteriores no lo vuelven a fijar.
   const focusIdRef = useRef<string | null>(null);
@@ -146,6 +174,7 @@ const BlunderDrillsTab = ({ initialDrillId = null, onConsumeInitialDrill }: Blun
   const rebuildQueue = useCallback(() => {
     const at = Date.now();
     let f = drillsRef.current;
+    if (!showArchivedBlitz) f = f.filter(d => !archivedBlitzRef.current.has(d.id));
     if (colorFilter !== 'all') f = f.filter(d => d.game.color === colorFilter);
     if (listFilter === 'due') f = f.filter(d => isDue(d.lastReviewed, d.confidence, at));
     // Los drills sin policy calculada todavía se dejan pasar: no saber no es lo
@@ -165,12 +194,14 @@ const BlunderDrillsTab = ({ initialDrillId = null, onConsumeInitialDrill }: Blun
     setQueue(focusId && ids.includes(focusId) ? [focusId, ...ids.filter(id => id !== focusId)] : ids);
     setCurrentIndex(0);
     setShowAnswer(false);
-  }, [colorFilter, listFilter, findFilter, errorTypeFilter]);
+  }, [colorFilter, listFilter, findFilter, errorTypeFilter, showArchivedBlitz]);
 
   // `drills.length` rather than `drills`: it changes when a scan adds drills
   // and stays put when one is graded, which is exactly the distinction the
-  // queue needs.
-  useEffect(rebuildQueue, [rebuildQueue, drills.length]);
+  // queue needs. Concepts load on their own fetch and decide which drills are
+  // archived, so their arrival rebuilds the queue too; answering a drill touches
+  // neither `conceptsLoading` nor `concepts.length`.
+  useEffect(rebuildQueue, [rebuildQueue, drills.length, conceptsLoading, concepts.length]);
 
   useEffect(() => {
     setCurrentIndex(0);
@@ -212,17 +243,17 @@ const BlunderDrillsTab = ({ initialDrillId = null, onConsumeInitialDrill }: Blun
   const current = filtered[currentIndex];
 
   const stats = useMemo(() => {
-    const total = drills.length;
-    const due = drills.filter(d => isDue(d.lastReviewed, d.confidence, now)).length;
-    const mastered = drills.filter(d => (d.confidence ?? 0) >= 5).length;
-    const scored = drills.filter(d => d.confidence);
+    const total = visibleDrills.length;
+    const due = visibleDrills.filter(d => isDue(d.lastReviewed, d.confidence, now)).length;
+    const mastered = visibleDrills.filter(d => (d.confidence ?? 0) >= 5).length;
+    const scored = visibleDrills.filter(d => d.confidence);
     const avgConfidence = scored.length
       ? Math.round((scored.reduce((s, d) => s + (d.confidence ?? 0), 0) / scored.length) * 10) / 10
       : 0;
-    const engineOnly = drills.filter(isEngineOnly).length;
+    const engineOnly = visibleDrills.filter(isEngineOnly).length;
     const human = total - engineOnly;
     return { total, due, mastered, avgConfidence, human, engineOnly };
-  }, [drills, now]);
+  }, [visibleDrills, now]);
 
   const errorTypeSummary = useMemo(() => {
     const counts = Object.fromEntries(ERROR_TYPE_ORDER.map(t => [t, 0])) as Record<ErrorType, number>;
@@ -230,7 +261,7 @@ const BlunderDrillsTab = ({ initialDrillId = null, onConsumeInitialDrill }: Blun
       ERROR_TYPE_ORDER.map(t => [t, Object.fromEntries(SUMMARY_RHYTHMS.map(r => [r, 0]))])
     ) as Record<ErrorType, Record<GameRhythm, number>>;
     const rhythmTotals = Object.fromEntries(SUMMARY_RHYTHMS.map(r => [r, 0])) as Record<GameRhythm, number>;
-    for (const d of drills) {
+    for (const d of visibleDrills) {
       const type = errorTypeById.get(d.id) ?? errorTypeOf(d);
       const rhythm = gameRhythm(d.game.source, d.game.speed);
       counts[type] += 1;
@@ -238,7 +269,7 @@ const BlunderDrillsTab = ({ initialDrillId = null, onConsumeInitialDrill }: Blun
       rhythmTotals[rhythm] += 1;
     }
     return { counts, cells, rhythmTotals };
-  }, [drills, errorTypeById]);
+  }, [visibleDrills, errorTypeById]);
 
   /** Cancels a queued auto-advance so a manual click can't double-skip. */
   const clearAdvance = useCallback(() => {
@@ -406,6 +437,26 @@ const BlunderDrillsTab = ({ initialDrillId = null, onConsumeInitialDrill }: Blun
                   : []),
               ]}
             />
+          </div>
+          <div>
+            <p className="text-label mb-2">Archivo</p>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={showArchivedBlitz}
+              onClick={() => setShowArchivedBlitz(!showArchivedBlitz)}
+              className="inline-flex h-9 items-center gap-2 rounded border border-hairline px-3 text-sm text-fg-muted hover:bg-surface-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+            >
+              <span
+                aria-hidden="true"
+                className={`relative h-4 w-7 rounded-full transition-colors ${showArchivedBlitz ? 'bg-accent' : 'bg-surface-2 border border-hairline'}`}
+              >
+                <span
+                  className={`absolute top-0.5 h-3 w-3 rounded-full bg-surface transition-all ${showArchivedBlitz ? 'left-3.5' : 'left-0.5'}`}
+                />
+              </span>
+              Mostrar archivados de blitz ({archivedBlitzSet.size})
+            </button>
           </div>
           <div>
             <p className="text-label mb-2">Color</p>
@@ -605,6 +656,7 @@ const BlunderDrillsTab = ({ initialDrillId = null, onConsumeInitialDrill }: Blun
                   <Badge tone={ERROR_TYPE_TONES[getErrorType(current)]}>{ERROR_TYPE_LABELS[getErrorType(current)]}</Badge>
                 </span>
                 <ResultMark result={current.game.result} outline />
+                {archivedBlitzSet.has(current.id) && <Badge tone="neutral">Archivado · blitz viejo</Badge>}
               </div>
               <h3 className="font-serif text-2xl font-semibold leading-tight tracking-tight text-fg text-balance">{drillTitle(current)}</h3>
               <p className="font-serif text-base text-fg-muted">

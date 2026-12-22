@@ -3,7 +3,12 @@ import { render, screen, within, fireEvent } from '@testing-library/react';
 import type { BlunderDrill } from '../../../types/blunders';
 import { ERROR_TYPE_LABELS } from '../../../utils/errorType';
 
-const hook = vi.hoisted(() => ({ drills: [] as unknown[] }));
+const hook = vi.hoisted(() => ({
+  drills: [] as unknown[],
+  games: [] as unknown[],
+  concepts: [] as unknown[],
+  conceptsLoading: false,
+}));
 
 vi.mock('../../../hooks/useBlunderDrills', () => ({
   useBlunderDrills: () => ({
@@ -19,6 +24,10 @@ vi.mock('../../../hooks/useBlunderDrills', () => ({
     review: vi.fn(),
     solve: vi.fn(),
   }),
+}));
+vi.mock('../../../context/GamesContext', () => ({ useGames: () => ({ games: hook.games }) }));
+vi.mock('../../../hooks/useConcepts', () => ({
+  useConcepts: () => ({ concepts: hook.concepts, loading: hook.conceptsLoading, error: null }),
 }));
 // El tablero con motor no corre en jsdom; acá solo importa qué posición recibe.
 vi.mock('../PuzzleBoard', () => ({
@@ -89,6 +98,10 @@ const currentId = () => screen.getByTestId('puzzle').getAttribute('data-id');
 
 beforeEach(() => {
   hook.drills = withBullet;
+  hook.games = [];
+  hook.concepts = [];
+  hook.conceptsLoading = false;
+  window.localStorage.clear();
 });
 
 describe('BlunderDrillsTab · initialDrillId', () => {
@@ -210,5 +223,102 @@ describe('BlunderDrillsTab · tipo de error', () => {
     rerender(<BlunderDrillsTab />);
 
     expect({ counter: counter(), id: currentId() }).toEqual(before);
+  });
+});
+
+describe('BlunderDrillsTab · archivo de blitz viejo', () => {
+  /** Posición distinta por `n`: dos reyes en columnas distintas. */
+  const kingsFen = (n: number) => {
+    const rank = (file: number, piece: string) =>
+      `${file > 0 ? file : ''}${piece}${7 - file > 0 ? 7 - file : ''}`;
+    return `${rank(Math.floor(n / 8) % 8, 'k')}/8/8/8/8/8/8/${rank(n % 8, 'K')} w - - 0 1`;
+  };
+  const day = (i: number) => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10);
+  /** 31 blitz de una sola vez: `blitz-0` es el más viejo y el único fuera de las últimas 30. */
+  const blitz31 = Array.from({ length: 31 }, (_, i) =>
+    make(`blitz-${i}`, { fenBefore: kingsFen(i), ply: 30 }, { source: 'lichess', speed: 'blitz', playedDate: day(i) })
+  );
+  const toggleName = /^Mostrar archivados de blitz \(\d+\)$/;
+
+  beforeEach(() => {
+    hook.drills = blitz31;
+  });
+
+  it('el blitz viejo de una sola vez queda oculto por defecto', () => {
+    render(<BlunderDrillsTab />);
+    expect(counter()).toBe('ejercicio 1 de 30');
+    expect(screen.getByRole('switch', { name: 'Mostrar archivados de blitz (1)' })).toHaveAttribute(
+      'aria-checked',
+      'false'
+    );
+    expect(currentId()).not.toBe('blitz-0');
+    expect(screen.queryByText('Archivado · blitz viejo')).not.toBeInTheDocument();
+  });
+
+  it('al prender el toggle aparece en la cola con su badge', () => {
+    render(<BlunderDrillsTab />);
+    fireEvent.click(screen.getByRole('switch', { name: toggleName }));
+    expect(screen.getByRole('switch', { name: toggleName })).toHaveAttribute('aria-checked', 'true');
+    expect(counter()).toBe('ejercicio 1 de 31');
+    expect(currentId()).toBe('blitz-0');
+    expect(screen.getByText('Archivado · blitz viejo')).toBeInTheDocument();
+    expect(window.localStorage.getItem('chess-dashboard-show-archived-blitz')).toBe('true');
+  });
+
+  it('un blitz sin archivar no lleva el badge, con el toggle prendido', () => {
+    window.localStorage.setItem('chess-dashboard-show-archived-blitz', 'true');
+    render(<BlunderDrillsTab />);
+    fireEvent.click(screen.getByRole('button', { name: 'Siguiente →' }));
+    expect(currentId()).toBe('blitz-1');
+    expect(screen.queryByText('Archivado · blitz viejo')).not.toBeInTheDocument();
+  });
+
+  it('archivar y prender el toggle no dispara ninguna escritura', () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}'));
+    render(<BlunderDrillsTab />);
+    fireEvent.click(screen.getByRole('switch', { name: toggleName }));
+    fireEvent.click(screen.getByRole('switch', { name: toggleName }));
+    const writes = fetchSpy.mock.calls.filter(([, init]) => {
+      const method = (init?.method ?? 'GET').toUpperCase();
+      return method === 'PUT' || method === 'DELETE';
+    });
+    expect(writes).toHaveLength(0);
+    expect(hook.drills.every(d => (d as BlunderDrill).archived === false)).toBe(true);
+    fetchSpy.mockRestore();
+  });
+
+  it('un concepto guardado con esa posición lo mantiene fuera del archivo', () => {
+    hook.concepts = [{ exampleFens: [kingsFen(0).replace(' 0 1', ' 9 30')] }];
+    render(<BlunderDrillsTab />);
+    expect(counter()).toBe('ejercicio 1 de 31');
+    expect(screen.getByRole('switch', { name: 'Mostrar archivados de blitz (0)' })).toBeInTheDocument();
+  });
+
+  it('si los conceptos cargan después de los drills, la cola se reconstruye con el drill protegido', () => {
+    const protectedFen = kingsFen(0).replace(' 0 1', ' 9 30');
+    hook.conceptsLoading = true;
+    const { rerender } = render(<BlunderDrillsTab />);
+    // Mientras cargan no se archiva nada: ni oculto transitorio ni falso archivado.
+    expect(counter()).toBe('ejercicio 1 de 31');
+
+    hook.concepts = [{ exampleFens: [protectedFen] }];
+    hook.conceptsLoading = false;
+    rerender(<BlunderDrillsTab />);
+
+    expect(counter()).toBe('ejercicio 1 de 31');
+    expect(screen.getByRole('switch', { name: 'Mostrar archivados de blitz (0)' })).toBeInTheDocument();
+  });
+
+  it('si los conceptos terminan de cargar sin proteger nada, la cola se reconstruye y archiva', () => {
+    hook.conceptsLoading = true;
+    const { rerender } = render(<BlunderDrillsTab />);
+    expect(counter()).toBe('ejercicio 1 de 31');
+
+    hook.conceptsLoading = false;
+    rerender(<BlunderDrillsTab />);
+
+    // Sin la dependencia en `conceptsLoading` la cola quedaba en 31 con el contador en (1).
+    expect(counter()).toBe('ejercicio 1 de 30');
+    expect(screen.getByRole('switch', { name: 'Mostrar archivados de blitz (1)' })).toBeInTheDocument();
   });
 });
