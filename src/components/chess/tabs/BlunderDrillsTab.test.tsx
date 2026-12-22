@@ -1,0 +1,189 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, within, fireEvent } from '@testing-library/react';
+import type { BlunderDrill } from '../../../types/blunders';
+import { ERROR_TYPE_LABELS } from '../../../utils/errorType';
+
+const hook = vi.hoisted(() => ({ drills: [] as unknown[] }));
+
+vi.mock('../../../hooks/useBlunderDrills', () => ({
+  useBlunderDrills: () => ({
+    drills: hook.drills,
+    loading: false,
+    mining: false,
+    batch: null,
+    pendingAnalysisCount: 0,
+    error: null,
+    mine: vi.fn(),
+    analyzeAndMine: vi.fn(),
+    cancelBatch: vi.fn(),
+    review: vi.fn(),
+    solve: vi.fn(),
+  }),
+}));
+// El tablero con motor no corre en jsdom; acá solo importa qué posición recibe.
+vi.mock('../PuzzleBoard', () => ({
+  default: ({ resetKey }: { resetKey: string }) => <div data-testid="puzzle" data-id={resetKey} />,
+}));
+vi.mock('../CalculationExercise', () => ({ default: () => <div /> }));
+vi.mock('../ConceptQuickAdd', () => ({ default: () => <div /> }));
+vi.mock('react-chessboard', () => ({ Chessboard: () => <div data-testid="static-board" /> }));
+
+import BlunderDrillsTab from './BlunderDrillsTab';
+
+const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+
+const make = (
+  id: string,
+  over: Partial<BlunderDrill>,
+  game: Partial<BlunderDrill['game']> = {}
+): BlunderDrill => ({
+  id,
+  gameId: `g-${id}`,
+  ply: 30,
+  fenBefore: START,
+  playedSan: 'a3',
+  bestMoveUci: 'e2e4',
+  cpLoss: 200,
+  evalBefore: 0,
+  evalAfter: -200,
+  reviewCount: 0,
+  solvedCount: 0,
+  archived: false,
+  createdAt: 1,
+  game: { opponent: 'Rival', color: 'W', result: 'L', ...game },
+  ...over,
+});
+
+const mate = make(
+  'otb-mate',
+  {
+    fenBefore: 'rnbqkbnr/pppp1ppp/8/4p3/8/5P2/PPPPP1PP/RNBQKBNR w KQkq - 0 2',
+    playedSan: 'g4',
+    ply: 2,
+    evalBefore: -100,
+    evalAfter: -9990,
+    cpLoss: 9000,
+  },
+  {}
+);
+const otbCalc = make('otb-calc', {}, { source: 'otb' });
+const slowHang = make(
+  'slow-hang',
+  {
+    fenBefore: 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3',
+    playedSan: 'Nxe5',
+    bestMoveUci: 'f1b5',
+    ply: 4,
+    cpLoss: 300,
+  },
+  { source: 'lichess', speed: 'classical' }
+);
+const blitzOpening = make('blitz-open', { ply: 0 }, { source: 'lichess', speed: 'blitz' });
+const bulletCalc = make('bullet-calc', {}, { source: 'lichess', speed: 'bullet' });
+
+const withoutBullet = [mate, otbCalc, slowHang, blitzOpening];
+const withBullet = [...withoutBullet, bulletCalc];
+
+const counter = () => screen.getByText(/^ejercicio \d+ de \d+$/).textContent;
+const currentId = () => screen.getByTestId('puzzle').getAttribute('data-id');
+
+beforeEach(() => {
+  hook.drills = withBullet;
+});
+
+describe('BlunderDrillsTab · tipo de error', () => {
+  it('el drill visible muestra exactamente una etiqueta de tipo de error', () => {
+    render(<BlunderDrillsTab />);
+    const badge = screen.getByTestId('error-type-badge');
+    expect(Object.values(ERROR_TYPE_LABELS)).toContain(badge.textContent);
+  });
+
+  it('el badge corresponde al drill que se está viendo', () => {
+    render(<BlunderDrillsTab />);
+    const expected: Record<string, string> = {
+      'otb-mate': 'Mate permitido',
+      'otb-calc': 'Error de cálculo o estrategia',
+      'slow-hang': 'Pieza colgada',
+      'blitz-open': 'Apertura',
+      'bullet-calc': 'Error de cálculo o estrategia',
+    };
+    for (let i = 0; i < withBullet.length; i += 1) {
+      expect(screen.getByTestId('error-type-badge')).toHaveTextContent(expected[currentId() as string]);
+      fireEvent.click(screen.getByRole('button', { name: /Siguiente/ }));
+    }
+  });
+
+  it('la tabla resumen separa OTB, rápidas/clásicas y blitz, y deja bullet aparte', () => {
+    render(<BlunderDrillsTab />);
+    const table = within(screen.getByTestId('error-type-summary')).getByRole('table');
+    const header = within(table).getAllByRole('columnheader').map(h => h.textContent);
+    expect(header).toEqual([
+      'Tipo de error',
+      'OTB (n=2)',
+      'Rápidas / clásicas (n=1)',
+      'Blitz (n=1)',
+      'Bullet (n=1)',
+      'Total (sin bullet)',
+    ]);
+    const cells = (name: string) =>
+      within(within(table).getByRole('row', { name: new RegExp(`^${name}`) }))
+        .getAllByRole('cell')
+        .map(c => c.textContent);
+    // OTB, rápidas, blitz, bullet, total (sin bullet).
+    expect(cells('Mate permitido')).toEqual(['1', '0', '0', '0', '1']);
+    expect(cells('Pieza colgada')).toEqual(['0', '1', '0', '0', '1']);
+    expect(cells('Apertura')).toEqual(['0', '0', '1', '0', '1']);
+    expect(cells('Error de cálculo o estrategia')).toEqual(['1', '0', '0', '1', '1']);
+    expect(cells('Total')).toEqual(['2', '1', '1', '1', '4']);
+  });
+
+  it('sin bullet no hay columna Bullet y lo aclara', () => {
+    hook.drills = withoutBullet;
+    render(<BlunderDrillsTab />);
+    const summary = screen.getByTestId('error-type-summary');
+    expect(within(summary).queryByRole('columnheader', { name: /Bullet/ })).toBeNull();
+    expect(summary).toHaveTextContent('Sin partidas bullet');
+  });
+
+  it('el filtro "Tipo de error" cuenta por etiqueta y reconstruye la cola al cambiarlo', () => {
+    render(<BlunderDrillsTab />);
+    expect(counter()).toBe('ejercicio 1 de 5');
+    const filter = screen.getByRole('tablist', { name: 'Filtro por tipo de error' });
+    expect(within(filter).getAllByRole('tab').map(t => t.textContent)).toEqual([
+      'Todos',
+      'Mate permitido (1)',
+      'Pieza colgada (1)',
+      'Táctica permitida (0)',
+      'Técnica de final (0)',
+      'Apertura (1)',
+      'Error de cálculo o estrategia (2)',
+    ]);
+
+    fireEvent.click(within(filter).getByRole('tab', { name: 'Pieza colgada (1)' }));
+    expect(counter()).toBe('ejercicio 1 de 1');
+    expect(currentId()).toBe('slow-hang');
+
+    fireEvent.click(within(filter).getByRole('tab', { name: 'Error de cálculo o estrategia (2)' }));
+    expect(counter()).toBe('ejercicio 1 de 2');
+
+    fireEvent.click(within(filter).getByRole('tab', { name: 'Todos' }));
+    expect(counter()).toBe('ejercicio 1 de 5');
+  });
+
+  it('responder un drill no reconstruye la cola ni salta de posición', () => {
+    const { rerender } = render(<BlunderDrillsTab />);
+    fireEvent.click(screen.getByRole('button', { name: /Siguiente/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Siguiente/ }));
+    const before = { counter: counter(), id: currentId() };
+    expect(before.counter).toBe('ejercicio 3 de 5');
+
+    // Lo que hace `solve`: mismo drill con confianza nueva, en un array nuevo
+    // (en "Para hoy" el drill dejaría de estar vencido).
+    hook.drills = withBullet.map(d =>
+      d.id === before.id ? { ...d, confidence: 5, lastReviewed: Date.now(), reviewCount: 1 } : d
+    );
+    rerender(<BlunderDrillsTab />);
+
+    expect({ counter: counter(), id: currentId() }).toEqual(before);
+  });
+});

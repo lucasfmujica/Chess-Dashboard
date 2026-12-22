@@ -19,6 +19,14 @@ import PuzzleBoard from '../PuzzleBoard';
 import CalculationExercise from '../CalculationExercise';
 import ConceptQuickAdd from '../ConceptQuickAdd';
 import type { BlunderDrill } from '../../../types/blunders';
+import {
+  errorTypeOf,
+  ERROR_TYPE_LABELS,
+  ERROR_TYPE_ORDER,
+  MAIN_ERROR_TYPES,
+  type ErrorType,
+} from '../../../utils/errorType';
+import { gameRhythm, GAME_RHYTHM_LABELS, type GameRhythm } from '../../../utils/gameRhythm';
 
 /**
  * `calculo` is the coached exercise: sit on the position, write candidates,
@@ -30,6 +38,20 @@ type ColorFilter = 'all' | 'W' | 'B';
 type ListFilter = 'due' | 'all';
 /** Ver constants/maia: el mismo umbral filtra la cola diaria. */
 type FindFilter = 'all' | 'human' | 'engine';
+type ErrorTypeFilter = 'all' | ErrorType;
+
+const ERROR_TYPE_TONES: Record<ErrorType, 'loss' | 'alert' | 'accent' | 'neutral'> = {
+  mate_allowed: 'loss',
+  hanging_piece: 'alert',
+  tactic_allowed: 'alert',
+  endgame_technique: 'accent',
+  opening: 'accent',
+  calculation_or_strategy: 'neutral',
+  unclassified: 'neutral',
+};
+
+/** Columnas del resumen: bullet y "otro" solo aparecen si hay drills de ese ritmo. */
+const SUMMARY_RHYTHMS: readonly GameRhythm[] = ['otb', 'slow', 'blitz', 'bullet', 'unknown'];
 
 /** How long the "Resuelto" banner stays up before the next puzzle loads. */
 const AUTO_ADVANCE_MS = 1400;
@@ -71,6 +93,7 @@ const BlunderDrillsTab = () => {
   const [colorFilter, setColorFilter] = useState<ColorFilter>('all');
   const [listFilter, setListFilter] = useState<ListFilter>('due');
   const [findFilter, setFindFilter] = useState<FindFilter>('all');
+  const [errorTypeFilter, setErrorTypeFilter] = useState<ErrorTypeFilter>('all');
   const [currentIndex, setCurrentIndex] = useState(0);
   const [showAnswer, setShowAnswer] = useState(false);
   /** Puzzles solved first-try in this sitting — the only reason to keep going. */
@@ -95,6 +118,29 @@ const BlunderDrillsTab = () => {
   const drillsRef = useRef(drills);
   drillsRef.current = drills;
 
+  // La etiqueta sale de campos que no cambian al responder (fen, jugada, evals),
+  // así que se calcula una vez por id: calificar un drill no re-etiqueta los 800.
+  // Cálculo puro con chess.js; no crea workers ni toca Stockfish.
+  const errorTypeCache = useRef(new Map<string, ErrorType>());
+  const errorTypeById = useMemo(() => {
+    const cache = errorTypeCache.current;
+    const next = new Map<string, ErrorType>();
+    for (const d of drills) {
+      let type = cache.get(d.id);
+      if (!type) {
+        type = errorTypeOf(d);
+        cache.set(d.id, type);
+      }
+      next.set(d.id, type);
+    }
+    return next;
+  }, [drills]);
+  const getErrorType = (d: BlunderDrill): ErrorType => errorTypeById.get(d.id) ?? errorTypeOf(d);
+  // Ref y no dependencia: si `rebuildQueue` dependiera del mapa, responder un
+  // drill (nuevo `drills`) reconstruiría la cola y saltaría de posición.
+  const errorTypeByIdRef = useRef(errorTypeById);
+  errorTypeByIdRef.current = errorTypeById;
+
   const rebuildQueue = useCallback(() => {
     const at = Date.now();
     let f = drillsRef.current;
@@ -104,6 +150,9 @@ const BlunderDrillsTab = () => {
     // mismo que saber que son imposibles.
     if (findFilter === 'human') f = f.filter(d => !isEngineOnly(d));
     if (findFilter === 'engine') f = f.filter(isEngineOnly);
+    if (errorTypeFilter !== 'all') {
+      f = f.filter(d => (errorTypeByIdRef.current.get(d.id) ?? errorTypeOf(d)) === errorTypeFilter);
+    }
     setQueue(
       [...f]
         .sort(
@@ -114,7 +163,7 @@ const BlunderDrillsTab = () => {
     );
     setCurrentIndex(0);
     setShowAnswer(false);
-  }, [colorFilter, listFilter, findFilter]);
+  }, [colorFilter, listFilter, findFilter, errorTypeFilter]);
 
   // `drills.length` rather than `drills`: it changes when a scan adds drills
   // and stays put when one is graded, which is exactly the distinction the
@@ -146,6 +195,22 @@ const BlunderDrillsTab = () => {
     const human = total - engineOnly;
     return { total, due, mastered, avgConfidence, human, engineOnly };
   }, [drills, now]);
+
+  const errorTypeSummary = useMemo(() => {
+    const counts = Object.fromEntries(ERROR_TYPE_ORDER.map(t => [t, 0])) as Record<ErrorType, number>;
+    const cells = Object.fromEntries(
+      ERROR_TYPE_ORDER.map(t => [t, Object.fromEntries(SUMMARY_RHYTHMS.map(r => [r, 0]))])
+    ) as Record<ErrorType, Record<GameRhythm, number>>;
+    const rhythmTotals = Object.fromEntries(SUMMARY_RHYTHMS.map(r => [r, 0])) as Record<GameRhythm, number>;
+    for (const d of drills) {
+      const type = errorTypeById.get(d.id) ?? errorTypeOf(d);
+      const rhythm = gameRhythm(d.game.source, d.game.speed);
+      counts[type] += 1;
+      cells[type][rhythm] += 1;
+      rhythmTotals[rhythm] += 1;
+    }
+    return { counts, cells, rhythmTotals };
+  }, [drills, errorTypeById]);
 
   /** Cancels a queued auto-advance so a manual click can't double-skip. */
   const clearAdvance = useCallback(() => {
@@ -291,6 +356,30 @@ const BlunderDrillsTab = () => {
             />
           </div>
           <div>
+            <p className="text-label mb-2">Tipo de error</p>
+            <SegmentedControl
+              aria-label="Filtro por tipo de error"
+              value={errorTypeFilter}
+              onChange={setErrorTypeFilter}
+              size="sm"
+              options={[
+                { value: 'all', label: 'Todos' },
+                ...MAIN_ERROR_TYPES.map(type => ({
+                  value: type,
+                  label: `${ERROR_TYPE_LABELS[type]} (${errorTypeSummary.counts[type]})`,
+                })),
+                ...(errorTypeSummary.counts.unclassified > 0
+                  ? [
+                      {
+                        value: 'unclassified' as const,
+                        label: `${ERROR_TYPE_LABELS.unclassified} (${errorTypeSummary.counts.unclassified})`,
+                      },
+                    ]
+                  : []),
+              ]}
+            />
+          </div>
+          <div>
             <p className="text-label mb-2">Color</p>
             <SegmentedControl
               aria-label="Filtro de color"
@@ -305,6 +394,69 @@ const BlunderDrillsTab = () => {
           </div>
         </div>
       </div>
+
+      {drills.length > 0 && (() => {
+        const { counts, cells, rhythmTotals } = errorTypeSummary;
+        const rhythmCols = SUMMARY_RHYTHMS.filter(
+          r => r === 'otb' || r === 'slow' || r === 'blitz' || rhythmTotals[r] > 0
+        );
+        const hasBullet = rhythmTotals.bullet > 0;
+        const rows = ERROR_TYPE_ORDER.filter(t => t !== 'unclassified' || counts.unclassified > 0);
+        const totalOf = (type: ErrorType) =>
+          SUMMARY_RHYTHMS.filter(r => r !== 'bullet').reduce((s, r) => s + cells[type][r], 0);
+        const grandTotal = SUMMARY_RHYTHMS.filter(r => r !== 'bullet').reduce((s, r) => s + rhythmTotals[r], 0);
+        const num = 'px-3 py-2 text-right font-mono tabular-nums';
+        return (
+          <Card data-testid="error-type-summary">
+            <h3 className="font-serif text-lg font-semibold text-fg">Resumen por tipo de error</h3>
+            <p className="mt-1 mb-3 text-xs text-fg-subtle">
+              Los ritmos no se mezclan: OTB, rápidas / clásicas y blitz van en columnas separadas.{' '}
+              {hasBullet
+                ? 'Bullet va aparte y no entra en el total.'
+                : 'Sin partidas bullet.'}
+            </p>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-hairline text-label">
+                    <th scope="col" className="px-3 py-2 text-left font-medium">Tipo de error</th>
+                    {rhythmCols.map(r => (
+                      <th key={r} scope="col" className="px-3 py-2 text-right font-medium">
+                        {GAME_RHYTHM_LABELS[r]} <span className="font-mono tabular-nums">(n={rhythmTotals[r]})</span>
+                      </th>
+                    ))}
+                    <th scope="col" className="px-3 py-2 text-right font-medium">
+                      Total{hasBullet ? ' (sin bullet)' : ''}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map(type => (
+                    <tr key={type} className="border-b border-hairline">
+                      <th scope="row" className="px-3 py-2 text-left font-medium text-fg">
+                        {ERROR_TYPE_LABELS[type]}
+                      </th>
+                      {rhythmCols.map(r => (
+                        <td key={r} className={`${num} text-fg-muted`}>{cells[type][r]}</td>
+                      ))}
+                      <td className={`${num} font-medium text-fg`}>{totalOf(type)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <th scope="row" className="px-3 py-2 text-left font-medium text-fg">Total</th>
+                    {rhythmCols.map(r => (
+                      <td key={r} className={`${num} font-medium text-fg`}>{rhythmTotals[r]}</td>
+                    ))}
+                    <td className={`${num} font-medium text-fg`}>{grandTotal}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </Card>
+        );
+      })()}
 
       {/* Drill */}
       {loading ? (
@@ -421,6 +573,9 @@ const BlunderDrillsTab = () => {
                 <Badge tone="neutral"><PieceLabel color={current.game.color} /></Badge>
                 {current.game.eco && <Badge tone="neutral"><span className="font-mono">{current.game.eco}</span></Badge>}
                 <Badge tone="alert">Blunder · −{(current.cpLoss / 100).toFixed(1)}</Badge>
+                <span data-testid="error-type-badge">
+                  <Badge tone={ERROR_TYPE_TONES[getErrorType(current)]}>{ERROR_TYPE_LABELS[getErrorType(current)]}</Badge>
+                </span>
                 <ResultMark result={current.game.result} outline />
               </div>
               <h3 className="font-serif text-2xl font-semibold leading-tight tracking-tight text-fg text-balance">{drillTitle(current)}</h3>
