@@ -91,6 +91,31 @@ beforeEach(() => {
   hook.drills = withBullet;
 });
 
+describe('BlunderDrillsTab · initialDrillId', () => {
+  it('abre exactamente ese drill en modo Resolver, aunque no esté en la cola de hoy', () => {
+    // Vencido solo uno: el resto queda fuera del filtro "Para hoy" hasta resetearlo.
+    const reviewed = { confidence: 5, lastReviewed: Date.now(), reviewCount: 1 };
+    hook.drills = withBullet.map(d => (d.id === 'slow-hang' ? { ...d, ...reviewed } : d));
+    const onConsume = vi.fn();
+    render(<BlunderDrillsTab initialDrillId="slow-hang" onConsumeInitialDrill={onConsume} />);
+    expect(currentId()).toBe('slow-hang');
+    expect(screen.getByRole('tab', { name: 'Resolver', selected: true })).toBeInTheDocument();
+    const queueFilter = screen.getByRole('tablist', { name: 'Filtro de cola' });
+    expect(within(queueFilter).getByRole('tab', { name: 'Todos', selected: true })).toBeInTheDocument();
+    expect(onConsume).toHaveBeenCalledTimes(1);
+  });
+
+  it('después de abrirlo, responder no reconstruye la cola ni salta de posición', () => {
+    const { rerender } = render(<BlunderDrillsTab initialDrillId="otb-calc" onConsumeInitialDrill={vi.fn()} />);
+    expect(currentId()).toBe('otb-calc');
+    hook.drills = withBullet.map(d =>
+      d.id === 'otb-calc' ? { ...d, confidence: 5, lastReviewed: Date.now(), reviewCount: 1 } : d
+    );
+    rerender(<BlunderDrillsTab initialDrillId="otb-calc" onConsumeInitialDrill={vi.fn()} />);
+    expect(currentId()).toBe('otb-calc');
+  });
+});
+
 describe('BlunderDrillsTab · tipo de error', () => {
   it('el drill visible muestra exactamente una etiqueta de tipo de error', () => {
     render(<BlunderDrillsTab />);

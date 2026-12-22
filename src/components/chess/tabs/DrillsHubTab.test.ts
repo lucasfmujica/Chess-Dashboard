@@ -6,5 +6,6 @@ describe('drillsViewFromTab', () => {
     expect(drillsViewFromTab('drills')).toBe('calculation');
     expect(drillsViewFromTab('drills-endgames')).toBe('endgames');
     expect(drillsViewFromTab('drills-conversion')).toBe('conversion');
+    expect(drillsViewFromTab('drills-repetidas')).toBe('repeated');
   });
 });

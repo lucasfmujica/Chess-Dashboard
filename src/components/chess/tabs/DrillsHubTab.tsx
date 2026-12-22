@@ -1,13 +1,14 @@
-import { lazy } from 'react';
+import { lazy, useState } from 'react';
 import LazyTab from '../../LazyTab';
 import { SegmentedControl, type Segment } from '../../ui';
 
 const BlunderDrillsTab = lazy(() => import('./BlunderDrillsTab'));
 const EndgameDrillsTab = lazy(() => import('./EndgameDrillsTab'));
 const ConversionDrillsTab = lazy(() => import('./ConversionDrillsTab'));
+const RepeatedMistakesView = lazy(() => import('./RepeatedMistakesView'));
 
 /**
- * Cálculo, Finales and Conversión under one tab. Both are "a position, a move, a verdict"
+ * Cálculo, Finales, Conversión and Repetidas under one tab. The first three are "a position, a move, a verdict"
  * and both now run on the same `PuzzleBoard` grading; keeping them one click
  * apart makes switching between them part of a session rather than a
  * navigation decision.
@@ -18,17 +19,24 @@ const ConversionDrillsTab = lazy(() => import('./ConversionDrillsTab'));
  * own chunk, which `scripts/assert-conversion-privacy.mjs` checks at build.
  */
 
-export type DrillsView = 'calculation' | 'endgames' | 'conversion';
+export type DrillsView = 'calculation' | 'endgames' | 'conversion' | 'repeated';
 
 const VIEWS: Segment<DrillsView>[] = [
   { value: 'calculation', label: 'Cálculo' },
   { value: 'endgames', label: 'Finales' },
   { value: 'conversion', label: 'Conversión' },
+  { value: 'repeated', label: 'Repetidas' },
 ];
 
 /** Bare `drills` means cálculo; anything else is `drills-<view>`. */
 export const drillsViewFromTab = (activeTab: string): DrillsView =>
-  activeTab === 'drills-endgames' ? 'endgames' : activeTab === 'drills-conversion' ? 'conversion' : 'calculation';
+  activeTab === 'drills-endgames'
+    ? 'endgames'
+    : activeTab === 'drills-conversion'
+      ? 'conversion'
+      : activeTab === 'drills-repetidas'
+        ? 'repeated'
+        : 'calculation';
 
 interface DrillsHubTabProps {
   activeTab: string;
@@ -37,21 +45,35 @@ interface DrillsHubTabProps {
 
 const DrillsHubTab = ({ activeTab, onNavigate }: DrillsHubTabProps) => {
   const view = drillsViewFromTab(activeTab);
+  // Drill elegido en "Repetidas": Cálculo lo abre en modo Resolver y lo suelta.
+  const [practiceDrillId, setPracticeDrillId] = useState<string | null>(null);
 
   return (
     <div className="space-y-6">
       <SegmentedControl
         options={VIEWS}
         value={view}
-        onChange={next => onNavigate(next === 'calculation' ? 'drills' : `drills-${next}`)}
+        onChange={next =>
+          onNavigate(next === 'calculation' ? 'drills' : next === 'repeated' ? 'drills-repetidas' : `drills-${next}`)
+        }
         aria-label="Tipo de ejercicio"
       />
 
       <LazyTab>
         {view === 'calculation' ? (
-          <BlunderDrillsTab />
+          <BlunderDrillsTab
+            initialDrillId={practiceDrillId}
+            onConsumeInitialDrill={() => setPracticeDrillId(null)}
+          />
         ) : view === 'endgames' ? (
           <EndgameDrillsTab />
+        ) : view === 'repeated' ? (
+          <RepeatedMistakesView
+            onPracticeDrill={id => {
+              setPracticeDrillId(id);
+              onNavigate('drills');
+            }}
+          />
         ) : (
           <ConversionDrillsTab />
         )}

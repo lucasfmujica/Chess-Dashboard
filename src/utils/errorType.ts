@@ -47,6 +47,17 @@ export const ERROR_TYPE_LABELS: Record<ErrorType, string> = {
   unclassified: 'Sin clasificar',
 };
 
+/** Tono de `Badge` por etiqueta; compartido por Cálculo y Repetidas sin acoplar sus bundles. */
+export const ERROR_TYPE_TONES: Record<ErrorType, 'loss' | 'alert' | 'accent' | 'neutral'> = {
+  mate_allowed: 'loss',
+  hanging_piece: 'alert',
+  tactic_allowed: 'alert',
+  endgame_technique: 'accent',
+  opening: 'accent',
+  calculation_or_strategy: 'neutral',
+  unclassified: 'neutral',
+};
+
 export type ErrorTypeInput = Pick<
   BlunderDrill,
   'fenBefore' | 'playedSan' | 'bestMoveUci' | 'ply' | 'evalBefore' | 'evalAfter' | 'cpLoss'
