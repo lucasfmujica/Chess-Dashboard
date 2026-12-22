@@ -167,8 +167,10 @@ const BlunderDrillsTab = ({ initialDrillId = null, onConsumeInitialDrill }: Blun
     [drills, archivedBlitzSet, showArchivedBlitz]
   );
 
-  // Drill que debe quedar primero en la próxima reconstrucción de la cola; la
-  // reconstrucción lo consume, así que filtros posteriores no lo vuelven a fijar.
+  // Drill que debe quedar primero en la cola. Las reconstrucciones lo respetan y
+  // no lo consumen: en StrictMode los efectos de montaje corren dos veces y la
+  // segunda reconstrucción pisaría la cola con el drill fuera de lugar. Se suelta
+  // cuando quien lo pidió deja de pasar `initialDrillId` (ver efecto más abajo).
   const focusIdRef = useRef<string | null>(null);
 
   const rebuildQueue = useCallback(() => {
@@ -190,7 +192,6 @@ const BlunderDrillsTab = ({ initialDrillId = null, onConsumeInitialDrill }: Blun
       )
       .map(d => d.id);
     const focusId = focusIdRef.current;
-    focusIdRef.current = null;
     setQueue(focusId && ids.includes(focusId) ? [focusId, ...ids.filter(id => id !== focusId)] : ids);
     setCurrentIndex(0);
     setShowAnswer(false);
@@ -219,6 +220,7 @@ const BlunderDrillsTab = ({ initialDrillId = null, onConsumeInitialDrill }: Blun
   useEffect(() => {
     if (!initialDrillId) {
       handledInitialRef.current = null;
+      focusIdRef.current = null;
       return;
     }
     if (handledInitialRef.current === initialDrillId || !byId.has(initialDrillId)) return;

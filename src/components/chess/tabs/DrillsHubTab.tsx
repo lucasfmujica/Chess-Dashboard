@@ -1,6 +1,7 @@
-import { lazy, useState } from 'react';
+import { lazy, useEffect, useState } from 'react';
 import LazyTab from '../../LazyTab';
 import { SegmentedControl, type Segment } from '../../ui';
+import { clearPracticeDrill, peekPracticeDrill, requestPracticeDrill } from '../../../utils/practiceHandoff';
 
 const BlunderDrillsTab = lazy(() => import('./BlunderDrillsTab'));
 const EndgameDrillsTab = lazy(() => import('./EndgameDrillsTab'));
@@ -46,7 +47,12 @@ interface DrillsHubTabProps {
 const DrillsHubTab = ({ activeTab, onNavigate }: DrillsHubTabProps) => {
   const view = drillsViewFromTab(activeTab);
   // Drill elegido en "Repetidas": Cálculo lo abre en modo Resolver y lo suelta.
-  const [practiceDrillId, setPracticeDrillId] = useState<string | null>(null);
+  // Llega por `practiceHandoff` porque este componente se remonta al cambiar de
+  // pestaña (`key={activeTab}` en ChessDashboard); el estado local no sobrevive.
+  const [practiceDrillId, setPracticeDrillId] = useState<string | null>(peekPracticeDrill);
+  useEffect(() => {
+    clearPracticeDrill();
+  }, []);
 
   return (
     <div className="space-y-6">
@@ -71,6 +77,7 @@ const DrillsHubTab = ({ activeTab, onNavigate }: DrillsHubTabProps) => {
           <RepeatedMistakesView
             onPracticeDrill={id => {
               setPracticeDrillId(id);
+              requestPracticeDrill(id);
               onNavigate('drills');
             }}
           />
