@@ -6,9 +6,12 @@ import { useUI } from '../../../context/UIContext';
 import { Button, Card, ClockBar, StatCard } from '../../ui';
 import AnnotationCard from './annotations/AnnotationCard';
 import AnnotationForm from './annotations/AnnotationForm';
+import GuidedReview from './annotations/GuidedReview';
 import UnanalyzedQueue from './annotations/UnanalyzedQueue';
 import { TAGS } from './annotations/annotationMeta';
+import { getCachedAnalysis } from '../../../hooks/useGameAnalysis';
 import { unanalyzedGames } from '../../../utils/annotationMatching';
+import { isLongOrOtbGame } from '../../../utils/guidedReview';
 import {
   gameLabel,
   gameToAnnotationDraft,
@@ -43,6 +46,7 @@ const GameAnnotationTab = () => {
   const [editingAnnotation, setEditingAnnotation] = useState<AnnotatedGame | null>(null);
   const [filterTag, setFilterTag] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [guidedReviewGame, setGuidedReviewGame] = useState<Game | null>(null);
 
   /**
    * What the last auto-fill wrote, so changing the linked game can replace its
@@ -51,6 +55,7 @@ const GameAnnotationTab = () => {
    */
   const autoFilled = useRef<AnnotationDraft | null>(null);
   const formRef = useRef<HTMLDivElement>(null);
+  const guidedReviewRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     fetchAnnotations()
@@ -81,6 +86,16 @@ const GameAnnotationTab = () => {
     () => (selectedGame?.gameId ? games.find(g => g.id === selectedGame.gameId) : undefined),
     [games, selectedGame?.gameId]
   );
+
+  const gamesById = useMemo(() => new Map(games.map(g => [g.id, g])), [games]);
+
+  /** Abre el repaso guiado y lo trae a la vista; sigue sin tocar el motor ni la base. */
+  const startGuidedReview = useCallback((game: Game) => {
+    setGuidedReviewGame(game);
+    requestAnimationFrame(() =>
+      guidedReviewRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    );
+  }, []);
 
   /** Open a fresh post-mortem for a game, with everything the row already knows. */
   const startAnnotation = useCallback((game: Game) => {
@@ -184,6 +199,22 @@ const GameAnnotationTab = () => {
     [annotatedGames]
   );
 
+  // Se lee en cada render a propósito: el caché de análisis es un Map fuera de React.
+  const guidedAnalysis = guidedReviewGame ? getCachedAnalysis(guidedReviewGame.pgn) : null;
+  const linkedAnalysis = linkedGame ? getCachedAnalysis(linkedGame.pgn) : null;
+  const guidedReviewOpenForLinked =
+    !!guidedAnalysis && !!linkedGame && guidedReviewGame?.id === linkedGame.id;
+
+  /** Solo las partidas largas/OTB ofrecen repaso; el resto (blitz, bullet, sin partida) no muestra nada. */
+  const guidedReviewFor = (annotation: AnnotatedGame) => {
+    const game = annotation.gameId ? gamesById.get(annotation.gameId) : undefined;
+    if (!game || !isLongOrOtbGame(game)) return undefined;
+    return {
+      status: getCachedAnalysis(game.pgn) ? ('ready' as const) : ('needs-analysis' as const),
+      onStart: () => startGuidedReview(game),
+    };
+  };
+
   const avgRating =
     annotatedGames.length > 0
       ? Math.round(
@@ -214,7 +245,33 @@ const GameAnnotationTab = () => {
         />
       </ClockBar>
 
-      <div ref={formRef} className="scroll-mt-4">
+      <div ref={guidedReviewRef} className="scroll-mt-4">
+        {guidedReviewGame && guidedAnalysis && (
+          <GuidedReview
+            key={guidedReviewGame.id}
+            game={guidedReviewGame}
+            analysis={guidedAnalysis}
+            onClose={() => setGuidedReviewGame(null)}
+          />
+        )}
+      </div>
+
+      <div ref={formRef} className="scroll-mt-4 space-y-4">
+        {selectedGame !== null && linkedGame && isLongOrOtbGame(linkedGame) && !guidedReviewOpenForLinked && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded border border-hairline bg-surface-2 px-4 py-3">
+            <p className="text-sm text-fg-muted">
+              Antes de escribir el post-mortem: repasá tus 3 peores errores sin motor.
+            </p>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={!linkedAnalysis}
+              onClick={() => startGuidedReview(linkedGame)}
+            >
+              {linkedAnalysis ? 'Repaso guiado' : 'Analizá la partida primero'}
+            </Button>
+          </div>
+        )}
         {selectedGame !== null && (
           <AnnotationForm
             draft={selectedGame}
@@ -265,6 +322,7 @@ const GameAnnotationTab = () => {
                   annotation={annotation}
                   onEdit={editAnnotation}
                   onDelete={deleteAnnotation}
+                  guidedReview={guidedReviewFor(annotation)}
                 />
               ))
             ) : (
@@ -289,7 +347,11 @@ const GameAnnotationTab = () => {
         </div>
 
         <aside className="order-first min-w-0 lg:order-2">
-          <UnanalyzedQueue games={pending} onAnalyze={startAnnotation} />
+          <UnanalyzedQueue
+            games={pending}
+            onAnalyze={startAnnotation}
+            onGuidedReview={startGuidedReview}
+          />
         </aside>
       </div>
     </div>

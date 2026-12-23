@@ -1,18 +1,25 @@
 import { PencilIcon, StarIcon, TrashIcon } from '@heroicons/react/24/outline';
-import { Badge, Card } from '../../../ui';
+import { Badge, Button, Card } from '../../../ui';
 import { TAGS, errorTypeLabel } from './annotationMeta';
 import type { AnnotatedGame } from '../../../../types/chess';
+
+/** Estado del repaso guiado de la partida vinculada; ausente = la partida no lo ofrece. */
+export interface GuidedReviewAction {
+  status: 'ready' | 'needs-analysis';
+  onStart: () => void;
+}
 
 interface AnnotationCardProps {
   annotation: AnnotatedGame;
   onEdit: (annotation: AnnotatedGame) => void;
   onDelete: (id: string) => void;
+  guidedReview?: GuidedReviewAction;
 }
 
 const ICON_BUTTON =
   'rounded p-2 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent';
 
-const AnnotationCard = ({ annotation, onEdit, onDelete }: AnnotationCardProps) => (
+const AnnotationCard = ({ annotation, onEdit, onDelete, guidedReview }: AnnotationCardProps) => (
   <Card interactive className="space-y-4">
     <div className="flex items-start justify-between gap-3">
       <div className="min-w-0">
@@ -75,6 +82,17 @@ const AnnotationCard = ({ annotation, onEdit, onDelete }: AnnotationCardProps) =
           ) : null;
         })}
       </div>
+    )}
+
+    {guidedReview && (
+      <Button
+        variant="secondary"
+        size="sm"
+        disabled={guidedReview.status === 'needs-analysis'}
+        onClick={guidedReview.onStart}
+      >
+        {guidedReview.status === 'ready' ? 'Repaso guiado' : 'Analizá la partida primero'}
+      </Button>
     )}
 
     {annotation.notes && <p className="line-clamp-3 text-sm text-fg-muted">{annotation.notes}</p>}

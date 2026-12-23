@@ -1,5 +1,7 @@
 import { Badge, Button, Card, CardHeader, ResultMark } from '../../../ui';
 import { gameLabel } from '../../../../utils/gameMapping';
+import { getCachedAnalysis } from '../../../../hooks/useGameAnalysis';
+import { isLongOrOtbGame } from '../../../../utils/guidedReview';
 import { isOtbGame, REQUIRED_OTB_MOMENTS, CANDIDATE_FATE_QUESTION } from './moments';
 import type { Game } from '../../../../types/chess';
 
@@ -7,6 +9,8 @@ interface UnanalyzedQueueProps {
   /** Already filtered and sorted by the caller (`unanalyzedGames`). */
   games: Game[];
   onAnalyze: (game: Game) => void;
+  /** Abre el repaso guiado; sin esto, las partidas ya analizadas no ofrecen el botón. */
+  onGuidedReview?: (game: Game) => void;
 }
 
 /**
@@ -16,7 +20,7 @@ interface UnanalyzedQueueProps {
  * finished until it has a row here, so the ones that don't should be the first
  * thing the tab shows rather than something to be remembered.
  */
-const UnanalyzedQueue = ({ games, onAnalyze }: UnanalyzedQueueProps) => {
+const UnanalyzedQueue = ({ games, onAnalyze, onGuidedReview }: UnanalyzedQueueProps) => {
   if (games.length === 0) {
     return (
       <Card>
@@ -44,32 +48,46 @@ const UnanalyzedQueue = ({ games, onAnalyze }: UnanalyzedQueueProps) => {
       </p>
 
       <ul className="mt-3 divide-y divide-hairline border-t border-hairline">
-        {games.map(game => (
-          <li
-            key={game.id ?? `${game.opp}-${game.date}`}
-            className="flex items-start justify-between gap-3 py-3"
-          >
-            <div className="min-w-0">
-              <p className="text-sm text-fg">{gameLabel(game)}</p>
-              {isOtbGame(game) && (
-                <p className="mt-0.5 text-xs text-fg-muted">
-                  OTB: anotá {REQUIRED_OTB_MOMENTS} momentos y respondé «{CANDIDATE_FATE_QUESTION}»
-                </p>
-              )}
-              {!game.pgn && (
-                <p className="mt-0.5 text-xs text-fg-subtle">
-                  Sin jugadas guardadas: se puede anotar igual, pero sin tablero.
-                </p>
-              )}
-            </div>
-            <div className="flex shrink-0 items-center gap-2">
-              <ResultMark result={game.result} outline />
-              <Button variant="primary" size="sm" onClick={() => onAnalyze(game)}>
-                Analizar
-              </Button>
-            </div>
-          </li>
-        ))}
+        {games.map(game => {
+          const hasAnalysis = !!getCachedAnalysis(game.pgn);
+          const showGuidedReview = isLongOrOtbGame(game) && (!hasAnalysis || !!onGuidedReview);
+          return (
+            <li
+              key={game.id ?? `${game.opp}-${game.date}`}
+              className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between sm:gap-3"
+            >
+              <div className="min-w-0">
+                <p className="text-sm text-fg">{gameLabel(game)}</p>
+                {isOtbGame(game) && (
+                  <p className="mt-0.5 text-xs text-fg-muted">
+                    OTB: anotá {REQUIRED_OTB_MOMENTS} momentos y respondé «{CANDIDATE_FATE_QUESTION}»
+                  </p>
+                )}
+                {!game.pgn && (
+                  <p className="mt-0.5 text-xs text-fg-subtle">
+                    Sin jugadas guardadas: se puede anotar igual, pero sin tablero.
+                  </p>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+                <ResultMark result={game.result} outline />
+                {showGuidedReview && (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={!hasAnalysis}
+                    onClick={() => onGuidedReview?.(game)}
+                  >
+                    {hasAnalysis ? 'Repaso guiado' : 'Analizá la partida primero'}
+                  </Button>
+                )}
+                <Button variant="primary" size="sm" onClick={() => onAnalyze(game)}>
+                  Analizar
+                </Button>
+              </div>
+            </li>
+          );
+        })}
       </ul>
     </Card>
   );
