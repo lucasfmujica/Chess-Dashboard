@@ -40,3 +40,9 @@ export { expect };
 /** The sidebar entry for a tab, by the label screen readers get. */
 export const navButton = (page: Page, tab: string) =>
   page.getByRole('navigation', { name: 'Navegación principal' }).getByRole('button', { name: tab, exact: true });
+
+/** Abre «Más / Archivo» (cerrado por defecto) si todavía no lo está. */
+export const openArchive = async (page: Page) => {
+  const toggle = page.getByRole('navigation', { name: 'Navegación principal' }).getByRole('button', { name: /Más \/ Archivo/ });
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+};

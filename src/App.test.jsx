@@ -69,7 +69,7 @@ describe('App Component', () => {
   test('renders the view heading', async () => {
     renderApp();
     // GamesProvider resolves its API fetches asynchronously before rendering children.
-    const heading = await screen.findByRole('heading', { level: 1, name: 'Resumen' });
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Hoy / Gimnasio' });
     expect(heading).toBeInTheDocument();
   });
 
@@ -81,7 +81,7 @@ describe('App Component', () => {
 
   test('renders the Resumen tab by default', async () => {
     renderApp();
-    const overviewButton = await screen.findByRole('button', { name: 'Resumen' });
+    const overviewButton = await screen.findByRole('button', { name: 'Hoy / Gimnasio' });
     expect(overviewButton).toBeInTheDocument();
   });
 });

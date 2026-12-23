@@ -31,6 +31,8 @@ const ConceptsTab = lazy(() => import('./components/chess/tabs/ConceptsTab'));
 // Diferida: trae un tablero y todo el corpus de divergencias, no tiene por
 // qué pesar en el arranque de la app.
 const DiagnosticsTab = lazy(() => import('./components/chess/tabs/DiagnosticsTab'));
+// Diferida: carga los ejercicios (y el chunk de conversión) solo al abrir «Hoy».
+const TodayBlockTab = lazy(() => import('./components/chess/tabs/TodayBlockTab'));
 import {
   Squares2X2Icon,
   CpuChipIcon,
@@ -230,19 +232,30 @@ const ChessDashboard = () => {
 
   const hidePrep = hidePrepDistractions();
 
-  const allNavigationSections = [
+  // Los tres roles de trabajo van arriba, siempre a la vista. Todo lo demás
+  // sigue existiendo, agrupado como estaba, bajo «Más / Archivo».
+  const coreNavigationSections = [
+    {
+      section: 'Principal',
+      items: [
+        { id: 'hoy', label: 'Hoy / Gimnasio', icon: RocketLaunchIcon },
+        { id: 'annotations', label: 'Partidas largas', icon: DocumentTextIcon },
+        { id: 'rating', label: 'Progreso 1950', icon: ArrowTrendingUpIcon },
+      ],
+    },
+  ];
+
+  const allArchiveSections = [
     {
       section: 'Jugar y revisar',
       items: [
         { id: 'overview', label: 'Resumen', icon: Squares2X2Icon },
         { id: 'analysis-board', label: 'Tablero de análisis', icon: CpuChipIcon },
-        { id: 'annotations', label: 'Biblioteca', icon: DocumentTextIcon },
       ],
     },
     {
       section: 'Análisis',
       items: [
-        { id: 'rating', label: 'Progreso de ELO', icon: ArrowTrendingUpIcon },
         { id: 'opponent-analysis', label: 'Rendimiento', icon: BeakerIcon },
         { id: 'by-color', label: 'Por color', icon: ByColorPieces },
         { id: 'records', label: 'Récords', icon: ChartBarSquareIcon },
@@ -270,17 +283,18 @@ const ChessDashboard = () => {
       ],
     },
   ];
+  const allNavigationSections = [...coreNavigationSections, ...allArchiveSections];
 
   // Until the Final, the sections that don't feed preparation leave the nav
   // (not the codebase). A section left with no items drops out too.
-  const navigationSections = hidePrep
-    ? allNavigationSections
+  const archiveSections = hidePrep
+    ? allArchiveSections
         .map(group => ({
           ...group,
           items: group.items.filter(item => !PREP_DISTRACTION_TABS.has(item.id)),
         }))
         .filter(group => group.items.length > 0)
-    : allNavigationSections;
+    : allArchiveSections;
 
   // A saved or deep-linked tab that is now hidden falls back to the overview.
   const tabIsHidden = hidePrep && PREP_DISTRACTION_TABS.has(activeTab);
@@ -315,7 +329,8 @@ const ChessDashboard = () => {
         setIsSidebarCollapsed={setIsSidebarCollapsed}
         playerInfo={playerInfo}
         filteredGames={filteredGames}
-        navigationSections={navigationSections}
+        navigationSections={coreNavigationSections}
+        archiveSections={archiveSections}
         activeTab={activeTab}
         setActiveTab={setActiveTab}
       />
@@ -374,7 +389,9 @@ const ChessDashboard = () => {
             />
           )}
 
-          {activeTab === 'rating' && <RatingTab eloHistory={eloHistory} />}
+          {activeTab === 'hoy' && <LazyTab><TodayBlockTab onNavigate={setActiveTab} /></LazyTab>}
+
+          {activeTab === 'rating' && <RatingTab eloHistory={eloHistory} onNavigate={setActiveTab} />}
 
           {activeTab === 'tournaments' && (
             <TournamentsTab

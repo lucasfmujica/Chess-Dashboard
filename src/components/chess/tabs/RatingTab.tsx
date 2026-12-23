@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { Area, Bar, BarChart, CartesianGrid, ComposedChart, Legend, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis, Cell } from 'recharts';
 import { getChartHeight } from '../../../utils/chartUtils';
-import { Card, CardHeader, ClockBar, StatCard, Table, THead, TBody, TR, TH, TD } from '../../ui';
+import { Button, Card, CardHeader, ClockBar, StatCard, Table, THead, TBody, TR, TH, TD } from '../../ui';
 
 /** −12 with a real minus sign, +12 with a plus. */
 const signed = (n: number, digits = 0): string => {
@@ -39,9 +39,11 @@ interface EloHistoryEntry {
 
 interface RatingTabProps {
   eloHistory: EloHistoryEntry[];
+  /** Accesos a Objetivos y Torneos, que ya no tienen lugar propio en el menú principal. */
+  onNavigate?: (tab: string) => void;
 }
 
-const RatingTab = ({ eloHistory }: RatingTabProps) => {
+const RatingTab = ({ eloHistory, onNavigate }: RatingTabProps) => {
   // Calculate statistics
   const stats = useMemo(() => {
     if (!eloHistory || eloHistory.length === 0) {
@@ -180,20 +182,37 @@ const RatingTab = ({ eloHistory }: RatingTabProps) => {
   );
   const tournamentsRecentFirst = [...tournamentPerformance].reverse();
 
+  const quickLinks = onNavigate ? (
+    <div className="flex flex-wrap items-center gap-2">
+      <Button variant="secondary" size="sm" onClick={() => onNavigate('goals')}>
+        Objetivos
+      </Button>
+      <Button variant="secondary" size="sm" onClick={() => onNavigate('tournaments')}>
+        Torneos
+      </Button>
+    </div>
+  ) : null;
+
   if (eloHistory.length === 0) {
     return (
-      <Card>
-        <p className="text-sm text-fg-muted">Todavía no hay partidas válidas para ELO.</p>
-      </Card>
+      <div className="space-y-4">
+        {quickLinks}
+        <Card>
+          <p className="text-sm text-fg-muted">Todavía no hay partidas válidas para ELO.</p>
+        </Card>
+      </div>
     );
   }
 
   return (
     <div className="space-y-8">
-      <p className="text-sm text-fg-muted">
-        <span className="font-mono tabular-nums">{eloHistory.length}</span> partidas válidas ·{' '}
-        <span className="font-mono tabular-nums">{tournamentPerformance.length}</span> torneos
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-fg-muted">
+          <span className="font-mono tabular-nums">{eloHistory.length}</span> partidas válidas ·{' '}
+          <span className="font-mono tabular-nums">{tournamentPerformance.length}</span> torneos
+        </p>
+        {quickLinks}
+      </div>
 
       <ClockBar>
         <StatCard
