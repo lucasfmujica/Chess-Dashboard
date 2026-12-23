@@ -23,6 +23,7 @@ import {
   errorTypeOf,
   ERROR_TYPE_LABELS,
   ERROR_TYPE_ORDER,
+  ERROR_TYPE_TONES,
   MAIN_ERROR_TYPES,
   type ErrorType,
 } from '../../../utils/errorType';
@@ -39,16 +40,6 @@ type ListFilter = 'due' | 'all';
 /** Ver constants/maia: el mismo umbral filtra la cola diaria. */
 type FindFilter = 'all' | 'human' | 'engine';
 type ErrorTypeFilter = 'all' | ErrorType;
-
-const ERROR_TYPE_TONES: Record<ErrorType, 'loss' | 'alert' | 'accent' | 'neutral'> = {
-  mate_allowed: 'loss',
-  hanging_piece: 'alert',
-  tactic_allowed: 'alert',
-  endgame_technique: 'accent',
-  opening: 'accent',
-  calculation_or_strategy: 'neutral',
-  unclassified: 'neutral',
-};
 
 /** Columnas del resumen: bullet y "otro" solo aparecen si hay drills de ese ritmo. */
 const SUMMARY_RHYTHMS: readonly GameRhythm[] = ['otb', 'slow', 'blitz', 'bullet', 'unknown'];
@@ -73,7 +64,14 @@ const playedUciFor = (drill: BlunderDrill): string | undefined => {
 const drillTitle = (drill: BlunderDrill) =>
   drill.game.openingName || (drill.game.eco ? ecoNames[drill.game.eco] || drill.game.eco : 'Blunder');
 
-const BlunderDrillsTab = () => {
+interface BlunderDrillsTabProps {
+  /** Drill a abrir primero en modo Resolver (viene de la vista "Repetidas"). */
+  initialDrillId?: string | null;
+  /** Se llama una vez aplicado `initialDrillId`, para que quien lo pasó lo suelte. */
+  onConsumeInitialDrill?: () => void;
+}
+
+const BlunderDrillsTab = ({ initialDrillId = null, onConsumeInitialDrill }: BlunderDrillsTabProps) => {
   const {
     drills,
     loading,
@@ -141,6 +139,12 @@ const BlunderDrillsTab = () => {
   const errorTypeByIdRef = useRef(errorTypeById);
   errorTypeByIdRef.current = errorTypeById;
 
+  // Drill que debe quedar primero en la cola. Las reconstrucciones lo respetan y
+  // no lo consumen: en StrictMode los efectos de montaje corren dos veces y la
+  // segunda reconstrucción pisaría la cola con el drill fuera de lugar. Se suelta
+  // cuando quien lo pidió deja de pasar `initialDrillId` (ver efecto más abajo).
+  const focusIdRef = useRef<string | null>(null);
+
   const rebuildQueue = useCallback(() => {
     const at = Date.now();
     let f = drillsRef.current;
@@ -153,14 +157,13 @@ const BlunderDrillsTab = () => {
     if (errorTypeFilter !== 'all') {
       f = f.filter(d => (errorTypeByIdRef.current.get(d.id) ?? errorTypeOf(d)) === errorTypeFilter);
     }
-    setQueue(
-      [...f]
-        .sort(
-          (a, b) =>
-            nextReviewAt(a.lastReviewed, a.confidence) - nextReviewAt(b.lastReviewed, b.confidence)
-        )
-        .map(d => d.id)
-    );
+    const ids = [...f]
+      .sort(
+        (a, b) => nextReviewAt(a.lastReviewed, a.confidence) - nextReviewAt(b.lastReviewed, b.confidence)
+      )
+      .map(d => d.id);
+    const focusId = focusIdRef.current;
+    setQueue(focusId && ids.includes(focusId) ? [focusId, ...ids.filter(id => id !== focusId)] : ids);
     setCurrentIndex(0);
     setShowAnswer(false);
   }, [colorFilter, listFilter, findFilter, errorTypeFilter]);
@@ -176,6 +179,33 @@ const BlunderDrillsTab = () => {
   }, [mode]);
 
   const byId = useMemo(() => new Map(drills.map(d => [d.id, d])), [drills]);
+
+  // Abrir un drill puntual (desde "Repetidas"): modo Resolver, filtros en "todos"
+  // para que esté en la cola, y primero en ella. Se aplica una vez por id; después
+  // responder sigue sin reconstruir la cola.
+  const handledInitialRef = useRef<string | null>(null);
+  const consumeInitialRef = useRef(onConsumeInitialDrill);
+  consumeInitialRef.current = onConsumeInitialDrill;
+  useEffect(() => {
+    if (!initialDrillId) {
+      handledInitialRef.current = null;
+      focusIdRef.current = null;
+      return;
+    }
+    if (handledInitialRef.current === initialDrillId || !byId.has(initialDrillId)) return;
+    handledInitialRef.current = initialDrillId;
+    const filtersAlreadyReset =
+      colorFilter === 'all' && listFilter === 'all' && findFilter === 'all' && errorTypeFilter === 'all';
+    focusIdRef.current = initialDrillId;
+    setMode('solve');
+    setColorFilter('all');
+    setListFilter('all');
+    setFindFilter('all');
+    setErrorTypeFilter('all');
+    // Con los filtros ya en "todos" nada recrea `rebuildQueue`: hay que correrlo acá.
+    if (filtersAlreadyReset) rebuildQueue();
+    consumeInitialRef.current?.();
+  }, [initialDrillId, byId, colorFilter, listFilter, findFilter, errorTypeFilter, rebuildQueue]);
   const filtered = useMemo(
     () => queue.map(id => byId.get(id)).filter((d): d is BlunderDrill => !!d),
     [queue, byId]
