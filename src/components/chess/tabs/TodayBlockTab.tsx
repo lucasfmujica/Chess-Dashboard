@@ -8,17 +8,22 @@ import PuzzleBoard from '../PuzzleBoard';
 import CalculationExercise from '../CalculationExercise';
 import PlayoutBoard from '../PlayoutBoard';
 import EndgameContinuationReplay from '../EndgameContinuationReplay';
+import PhysicalBoardExercise, { type PhysicalBoardResult } from '../PhysicalBoardExercise';
+import PhysicalBoardToggle from '../PhysicalBoardToggle';
 import BlockTimer from '../BlockTimer';
 import BlockSummary from './BlockSummary';
+import BlockExportControls from './BlockExportControls';
 import { useModal } from '../../modals/ModalContext';
 import { useBlunderDrills } from '../../../hooks/useBlunderDrills';
 import { useEndgameDrills } from '../../../hooks/useEndgameDrills';
 import { useConversionQueue } from '../../../hooks/useConversionQueue';
 import { useConcepts } from '../../../hooks/useConcepts';
 import useLocalStorage from '../../../hooks/useLocalStorage';
+import { usePhysicalBoardMode } from '../../../hooks/usePhysicalBoardMode';
 import { useGames } from '../../../context/GamesContext';
 import { archivedBlitzIds } from '../../../utils/blitzArchive';
-import { errorTypeOf, type ErrorType } from '../../../utils/errorType';
+import { ERROR_TYPE_LABELS, errorTypeOf, type ErrorType } from '../../../utils/errorType';
+import { previousMoveSan } from '../../../utils/previousMove';
 import { countDrillsByPosition } from '../../../utils/repeatedMistakes';
 import {
   BLOCK_SIZE_KEY,
@@ -35,6 +40,7 @@ import {
   type DailyBlockItem,
 } from '../../../utils/dailyBlock';
 import type { ConversionItem } from '../../../constants/conversionQueue';
+import type { Game } from '../../../types/chess';
 import type { RecordOptions } from '../../../hooks/useConversionQueue';
 
 /**
@@ -257,6 +263,76 @@ const ConversionExercise = ({
   );
 };
 
+/* ───────────────────── Tablero físico ───────────────────── */
+
+interface PhysicalExerciseProps {
+  item: DailyBlockItem;
+  games: Game[];
+  label: string;
+  errorTypeLabel: (id: string) => string;
+  nextLabel: string;
+  timerSlot: React.ReactNode;
+  onReveal: () => void;
+  onRecord: (result: PhysicalBoardResult) => void;
+  onNext: () => void;
+}
+
+/** El ejercicio en pantalla, sin tablero interactivo: se juega en el tablero físico. */
+const PhysicalExercise = ({
+  item,
+  games,
+  label,
+  errorTypeLabel,
+  nextLabel,
+  timerSlot,
+  onReveal,
+  onRecord,
+  onNext,
+}: PhysicalExerciseProps) => {
+  const shared = { exerciseLabel: label, nextLabel, timerSlot, onReveal, onRecord, onNext, resetKey: refKey(item) };
+  if (item.kind === 'blunder') {
+    const { drill } = item;
+    const pgn = games.find(g => g.id === drill.gameId)?.pgn;
+    return (
+      <PhysicalBoardExercise
+        {...shared}
+        fen={drill.fenBefore}
+        orientation={drill.game.color === 'B' ? 'black' : 'white'}
+        // `ply` es la jugada errada: la previa es la anterior (hay `ply - 1` jugadas en `fenBefore`).
+        previousMoveSan={previousMoveSan(pgn, drill.ply - 1, drill.fenBefore)}
+        bestMoveUci={drill.bestMoveUci}
+        playedSan={drill.playedSan}
+        errorTypeLabel={errorTypeLabel(drill.id)}
+        showCandidateQuestion
+        itemId={drill.id}
+      />
+    );
+  }
+  if (item.kind === 'endgame') {
+    const { drill } = item;
+    const orientation = drill.game.color === 'B' ? 'black' : 'white';
+    return (
+      <PhysicalBoardExercise
+        {...shared}
+        fen={drill.fen}
+        orientation={orientation}
+        endgameReplay={<EndgameContinuationReplay gameId={drill.gameId} fromPly={drill.ply} orientation={orientation} />}
+      />
+    );
+  }
+  const data = item.item;
+  return (
+    <PhysicalBoardExercise
+      {...shared}
+      fen={data.fen}
+      orientation={data.color}
+      acceptedUci={data.acceptedUci}
+      plan={data.plan}
+      showConfidencePicker={false}
+    />
+  );
+};
+
 /* ───────────────────────── Vista ───────────────────────── */
 
 type Phase = 'home' | 'active' | 'summary';
@@ -279,6 +355,7 @@ const TodayBlockTab = ({ onNavigate }: TodayBlockTabProps) => {
   const endgameDrills = useEndgameDrills();
   const { games } = useGames();
   const { concepts, loading: conceptsLoading, error: conceptsError } = useConcepts();
+  const [physicalMode] = usePhysicalBoardMode();
 
   // Las posiciones de conversión viven en su propio chunk: se piden recién acá.
   const [conversionItems, setConversionItems] = useState<ConversionItem[]>([]);
@@ -313,6 +390,8 @@ const TodayBlockTab = ({ onNavigate }: TodayBlockTabProps) => {
   const [startedAt, setStartedAt] = useState(0);
   const [exerciseStartedAt, setExerciseStartedAt] = useState(0);
   const [resolved, setResolved] = useState<Resolved>(null);
+  // Segundos al tocar «Mostrar solución» (modo tablero físico): congela el reloj antes de registrar.
+  const [revealedSeconds, setRevealedSeconds] = useState<number | null>(null);
   const [summary, setSummary] = useState<BlockSummaryData | null>(null);
   const [tick, setTick] = useState(() => Date.now());
 
@@ -389,6 +468,7 @@ const TodayBlockTab = ({ onNavigate }: TodayBlockTabProps) => {
     setStartedAt(start);
     setExerciseStartedAt(Date.now());
     setResolved(null);
+    setRevealedSeconds(null);
     setSummary(null);
     setPhase('active');
     persist(at, doneResults, list, start);
@@ -422,6 +502,7 @@ const TodayBlockTab = ({ onNavigate }: TodayBlockTabProps) => {
     // Se había resuelto el último ejercicio y faltaba «Ver resumen».
     if (saved.currentIndex >= list.length) {
       setStartedAt(start);
+      setItems(list);
       finish(saved.results, start);
       return;
     }
@@ -465,15 +546,16 @@ const TodayBlockTab = ({ onNavigate }: TodayBlockTabProps) => {
     setIndex(index + 1);
     setExerciseStartedAt(Date.now());
     setResolved(null);
+    setRevealedSeconds(null);
     persist(index + 1, nextResults, items, startedAt);
   };
 
   const current = items[index];
 
   /** Primer resultado del ejercicio en pantalla: lo guarda su SRS y congela el reloj. */
-  const handleResolved = (correct: boolean, ownNext = false) => {
+  const handleResolved = (correct: boolean, ownNext = false, confidence?: number) => {
     if (!current || resolved) return;
-    const seconds = secondsSince(exerciseStartedAt);
+    const seconds = revealedSeconds ?? secondsSince(exerciseStartedAt);
     setResolved({ correct, seconds, ownNext });
     // El resultado se guarda ya, no al tocar «Siguiente»: salir o recargar
     // ahora no lo pierde ni deja repetir el ejercicio (doble repaso del SRS).
@@ -483,10 +565,14 @@ const TodayBlockTab = ({ onNavigate }: TodayBlockTabProps) => {
     ];
     setResults(nextResults);
     persist(index + 1, nextResults, items, startedAt);
-    if (current.kind === 'blunder') void blunderDrills.solve(current.id, correct);
-    else if (current.kind === 'endgame') void endgameDrills.review(current.id, correct);
-    else {
-      const opts: RecordOptions = { seconds: secondsSince(exerciseStartedAt) };
+    // Sin confianza elegida se llama igual que siempre (ajuste automático del SRS).
+    const picked: [number] | [] = confidence === undefined ? [] : [confidence];
+    if (current.kind === 'blunder') {
+      void blunderDrills.solve(current.id, correct, ...picked);
+    } else if (current.kind === 'endgame') {
+      void endgameDrills.review(current.id, correct, ...picked);
+    } else {
+      const opts: RecordOptions = { seconds, ...(confidence !== undefined && { confidence }) };
       void conversionQueue.record(current.item, correct, opts);
     }
   };
@@ -494,7 +580,13 @@ const TodayBlockTab = ({ onNavigate }: TodayBlockTabProps) => {
   if (phase === 'summary' && summary) {
     return (
       <div className="space-y-6">
-        <BlockSummary summary={summary} onRestart={() => setPhase('home')} />
+        <BlockSummary
+          summary={summary}
+          onRestart={() => setPhase('home')}
+          items={items}
+          dayKey={dayKey}
+          errorTypeOf={d => typeOfId(d.id)}
+        />
       </div>
     );
   }
@@ -502,6 +594,13 @@ const TodayBlockTab = ({ onNavigate }: TodayBlockTabProps) => {
   if (phase === 'active' && current) {
     const sessionMinutes = Math.max(0, Math.floor((tick - startedAt) / 60_000));
     const last = index + 1 >= items.length;
+    const timer = (
+      <BlockTimer
+        startedAt={exerciseStartedAt}
+        frozen={resolved !== null || revealedSeconds !== null}
+        frozenSeconds={resolved?.seconds ?? revealedSeconds ?? undefined}
+      />
+    );
     return (
       <div className="space-y-4">
         <Card flush className="overflow-hidden">
@@ -510,12 +609,10 @@ const TodayBlockTab = ({ onNavigate }: TodayBlockTabProps) => {
               <span className="font-mono text-sm tabular-nums text-fg" data-testid="block-progress">
                 {index + 1} / {items.length} · {sessionMinutes} min
               </span>
-              <div className="flex items-center gap-3">
-                <BlockTimer
-                  startedAt={exerciseStartedAt}
-                  frozen={resolved !== null}
-                  frozenSeconds={resolved?.seconds}
-                />
+              <div className="flex flex-wrap items-center gap-3">
+                <PhysicalBoardToggle />
+                {/* En modo tablero físico el reloj va dentro del ejercicio. */}
+                {!physicalMode && timer}
                 <Button variant="secondary" size="sm" onClick={() => void exit()}>
                   Salir del bloque
                 </Button>
@@ -534,10 +631,25 @@ const TodayBlockTab = ({ onNavigate }: TodayBlockTabProps) => {
                 style={{ width: `${((index + 1) / items.length) * 100}%` }}
               />
             </div>
-            <p className="mt-2 text-xs text-fg-subtle">{QUESTIONS}</p>
+            {/* En modo físico el ejercicio ya muestra las preguntas. */}
+            {!physicalMode && <p className="mt-2 text-xs text-fg-subtle">{QUESTIONS}</p>}
           </div>
 
-          {current.kind === 'blunder' && (
+          {physicalMode && (
+            <PhysicalExercise
+              key={refKey(current)}
+              item={current}
+              games={games}
+              label={`Ejercicio ${index + 1} de ${items.length}`}
+              errorTypeLabel={id => ERROR_TYPE_LABELS[typeOfId(id)]}
+              nextLabel={last ? 'Ver resumen' : 'Siguiente'}
+              timerSlot={timer}
+              onReveal={() => setRevealedSeconds(secondsSince(exerciseStartedAt))}
+              onRecord={r => handleResolved(r.correct, false, r.confidence)}
+              onNext={() => advance()}
+            />
+          )}
+          {!physicalMode && current.kind === 'blunder' && (
             <BlunderExercise
               key={refKey(current)}
               item={current}
@@ -545,20 +657,23 @@ const TodayBlockTab = ({ onNavigate }: TodayBlockTabProps) => {
               onNext={() => advance()}
             />
           )}
-          {current.kind === 'endgame' && (
+          {!physicalMode && current.kind === 'endgame' && (
             <EndgameExercise key={refKey(current)} item={current} onResolved={handleResolved} />
           )}
-          {current.kind === 'conversion' && (
+          {!physicalMode && current.kind === 'conversion' && (
             <ConversionExercise key={refKey(current)} item={current} onResolved={handleResolved} />
           )}
 
           <div className="flex flex-wrap items-center gap-3 border-t border-hairline px-5 py-3 sm:px-6">
             {resolved ? (
               <>
-                <span className={`text-sm font-medium ${resolved.correct ? 'text-win' : 'text-loss'}`}>
-                  {resolved.correct ? 'Correcto' : 'Fallado'}
-                </span>
-                {resolved.ownNext ? (
+                {/* En modo físico el ejercicio ya muestra «Anotado como…». */}
+                {!physicalMode && (
+                  <span className={`text-sm font-medium ${resolved.correct ? 'text-win' : 'text-loss'}`}>
+                    {resolved.correct ? 'Correcto' : 'Fallado'}
+                  </span>
+                )}
+                {physicalMode ? null : resolved.ownNext ? (
                   // Cálculo registra la pregunta de candidatas antes de ofrecer su propio «Siguiente».
                   <span className="ml-auto text-xs text-fg-subtle">
                     Terminá el registro de candidatas para seguir.
@@ -662,6 +777,15 @@ const TodayBlockTab = ({ onNavigate }: TodayBlockTabProps) => {
             Hay {available} ejercicio{available === 1 ? '' : 's'} disponible{available === 1 ? '' : 's'} para un
             bloque de {size}.
           </p>
+        )}
+
+        <PhysicalBoardToggle />
+
+        {preview && preview.items.length > 0 && (
+          <div>
+            <p className="text-label mb-2">Exportar el bloque armado</p>
+            <BlockExportControls items={preview.items} dayKey={dayKey} errorTypeOf={d => typeOfId(d.id)} />
+          </div>
         )}
 
         <Button

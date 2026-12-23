@@ -1,4 +1,4 @@
-import { isDue, nextReviewAt, nudgeConfidence } from './srs';
+import { isDue, nextReviewAt, resolveConfidence } from './srs';
 import type { ConversionKind } from '../constants/conversionQueue';
 import type { TrainingAttempt } from '../types/training';
 
@@ -28,9 +28,10 @@ export const UNSAVED_KEY = 'chess-dashboard-conversion-unsaved';
 export const applyAttempt = (
   prev: ConversionProgress | undefined,
   correct: boolean,
-  at: number
+  at: number,
+  confidenceOverride?: number
 ): ConversionProgress => ({
-  confidence: nudgeConfidence(prev?.confidence, correct),
+  confidence: resolveConfidence(prev?.confidence, correct, confidenceOverride),
   lastReviewed: at,
   reviewCount: (prev?.reviewCount ?? 0) + 1,
   solvedCount: (prev?.solvedCount ?? 0) + (correct ? 1 : 0),

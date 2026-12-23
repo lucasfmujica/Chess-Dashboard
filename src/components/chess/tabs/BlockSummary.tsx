@@ -1,6 +1,9 @@
 import { Button, Card, CardHeader, ClockBar, StatCard } from '../../ui';
 import { formatDuration } from '../ThinkTimer';
-import type { BlockSummary as BlockSummaryData } from '../../../utils/dailyBlock';
+import BlockExportControls from './BlockExportControls';
+import type { BlockSummary as BlockSummaryData, DailyBlockItem } from '../../../utils/dailyBlock';
+import type { BlunderDrill } from '../../../types/blunders';
+import type { ErrorType } from '../../../utils/errorType';
 
 /** Lo que dejó el bloque: cuántos, cuántos a la primera, dónde falló y cuánto tardó. */
 
@@ -9,9 +12,13 @@ const NO_DATA = 'sin dato';
 interface BlockSummaryProps {
   summary: BlockSummaryData;
   onRestart: () => void;
+  /** Los ejercicios del bloque terminado; con ellos se ofrece exportarlo. */
+  items?: DailyBlockItem[];
+  dayKey?: string;
+  errorTypeOf?: (drill: BlunderDrill) => ErrorType;
 }
 
-const BlockSummary = ({ summary, onRestart }: BlockSummaryProps) => {
+const BlockSummary = ({ summary, onRestart, items, dayKey, errorTypeOf }: BlockSummaryProps) => {
   const { total, solved, firstTryCorrect, avgSeconds, totalSeconds, topMissedTypes } = summary;
   const pct = solved > 0 ? Math.round((firstTryCorrect / solved) * 100) : null;
 
@@ -48,6 +55,13 @@ const BlockSummary = ({ summary, onRestart }: BlockSummaryProps) => {
           </ul>
         )}
       </div>
+
+      {items && items.length > 0 && dayKey && (
+        <div>
+          <p className="text-label mb-2">Exportar el bloque</p>
+          <BlockExportControls items={items} dayKey={dayKey} errorTypeOf={errorTypeOf} />
+        </div>
+      )}
 
       <Button variant="primary" className="h-11 w-full" onClick={onRestart}>
         Volver al inicio del bloque

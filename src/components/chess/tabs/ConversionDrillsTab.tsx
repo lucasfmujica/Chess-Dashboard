@@ -5,6 +5,9 @@ import BoardFrame from '../BoardFrame';
 import { Card, Button, Badge, SegmentedControl } from '../../ui';
 import { PieceGlyph } from '../../ui/PieceGlyph';
 import PuzzleBoard from '../PuzzleBoard';
+import PhysicalBoardExercise from '../PhysicalBoardExercise';
+import PhysicalBoardToggle from '../PhysicalBoardToggle';
+import { usePhysicalBoardMode } from '../../../hooks/usePhysicalBoardMode';
 import { ALL_CONVERSION_ITEMS, type ConversionItem } from '../../../constants/conversionQueue';
 import { useConversionQueue, type RecordOptions } from '../../../hooks/useConversionQueue';
 import type { ConversionFilter } from '../../../utils/conversionProgress';
@@ -205,6 +208,7 @@ const ConversionDrillsTab = () => {
     useConversionQueue();
   const [queue, setQueue] = useState<string[]>([]);
   const [index, setIndex] = useState(0);
+  const [physicalMode] = usePhysicalBoardMode();
 
   const byId = useMemo(() => new Map(ALL_CONVERSION_ITEMS.map(i => [i.id, i])), []);
 
@@ -221,6 +225,11 @@ const ConversionDrillsTab = () => {
   }, [filter, syncedAt, ordered]);
 
   const current = byId.get(queue[index]);
+  // Segundos desde que se mostró la posición, para el intento en modo tablero físico.
+  const physicalStartedAt = useRef(Date.now());
+  useEffect(() => {
+    physicalStartedAt.current = Date.now();
+  }, [current?.id]);
   const summary = stats(filter);
 
   const goNext = () => setIndex(i => (queue.length ? (i + 1) % queue.length : 0));
@@ -243,6 +252,8 @@ const ConversionDrillsTab = () => {
         ]}
       />
 
+      <PhysicalBoardToggle />
+
       <p className="font-mono text-sm tabular-nums text-fg-muted" data-testid="conversion-counter">
         {summary.seen} de {summary.total} vistas · {summary.due} para hoy
       </p>
@@ -263,13 +274,32 @@ const ConversionDrillsTab = () => {
               ejercicio {index + 1} de {queue.length}
             </span>
           </div>
-          <ItemView
-            key={current.id}
-            item={current}
-            confidence={progress[current.id]?.confidence}
-            onRecord={(correct, opts) => record(current, correct, opts)}
-            onNext={goNext}
-          />
+          {physicalMode ? (
+            <PhysicalBoardExercise
+              fen={current.fen}
+              orientation={current.color}
+              resetKey={current.id}
+              exerciseLabel={KIND_LABEL[current.kind]}
+              showConfidencePicker={false}
+              acceptedUci={current.acceptedUci}
+              plan={current.plan}
+              onRecord={({ correct, confidence }) =>
+                record(current, correct, {
+                  seconds: secondsSince(physicalStartedAt.current),
+                  ...(confidence !== undefined && { confidence }),
+                })
+              }
+              onNext={goNext}
+            />
+          ) : (
+            <ItemView
+              key={current.id}
+              item={current}
+              confidence={progress[current.id]?.confidence}
+              onRecord={(correct, opts) => record(current, correct, opts)}
+              onNext={goNext}
+            />
+          )}
         </Card>
       ) : (
         <Card className="text-center text-fg-muted">No hay ejercicios en este filtro.</Card>

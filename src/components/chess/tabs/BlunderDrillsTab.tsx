@@ -20,6 +20,10 @@ import { ecoNames } from '../../../constants/ecoNames';
 import { isEngineOnly } from '../../../constants/maia';
 import PuzzleBoard from '../PuzzleBoard';
 import CalculationExercise from '../CalculationExercise';
+import PhysicalBoardExercise from '../PhysicalBoardExercise';
+import PhysicalBoardToggle from '../PhysicalBoardToggle';
+import { usePhysicalBoardMode } from '../../../hooks/usePhysicalBoardMode';
+import { previousMoveSan } from '../../../utils/previousMove';
 import ConceptQuickAdd from '../ConceptQuickAdd';
 import type { BlunderDrill } from '../../../types/blunders';
 import {
@@ -107,6 +111,7 @@ const BlunderDrillsTab = ({ initialDrillId = null, onConsumeInitialDrill }: Blun
   const [showAnswer, setShowAnswer] = useState(false);
   /** Puzzles solved first-try in this sitting — the only reason to keep going. */
   const [streak, setStreak] = useState(0);
+  const [physicalMode] = usePhysicalBoardMode();
   const advanceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const now = Date.now();
@@ -441,6 +446,10 @@ const BlunderDrillsTab = ({ initialDrillId = null, onConsumeInitialDrill }: Blun
             />
           </div>
           <div>
+            <p className="text-label mb-2">Tablero</p>
+            <PhysicalBoardToggle />
+          </div>
+          <div>
             <p className="text-label mb-2">Archivo</p>
             <button
               type="button"
@@ -571,6 +580,31 @@ const BlunderDrillsTab = ({ initialDrillId = null, onConsumeInitialDrill }: Blun
           {/* Board track first, capped at the window height; the panel track
               absorbs whatever is left, so a height-limited board never leaves
               dead space beside it. See index.css. */}
+          {physicalMode ? (
+            // Sin evaluación, badges ni título: nada que delate la solución antes de revelarla.
+            <PhysicalBoardExercise
+              fen={current.fenBefore}
+              orientation={orientation}
+              resetKey={current.id}
+              exerciseLabel="Cálculo"
+              // `ply` es la jugada errada: la previa es la anterior (hay `ply - 1` jugadas en `fenBefore`).
+              previousMoveSan={previousMoveSan(
+                games.find(g => g.id === current.gameId)?.pgn,
+                current.ply - 1,
+                current.fenBefore
+              )}
+              bestMoveUci={current.bestMoveUci}
+              playedSan={current.playedSan}
+              errorTypeLabel={ERROR_TYPE_LABELS[getErrorType(current)]}
+              showCandidateQuestion
+              itemId={current.id}
+              onRecord={({ correct, confidence }) => {
+                setStreak(s => (correct ? s + 1 : 0));
+                return solve(current.id, correct, confidence);
+              }}
+              onNext={goNext}
+            />
+          ) : (
           <div
             className="p-4 grid gap-6 sm:p-6 xl:grid-cols-[minmax(0,var(--board-user,var(--board-fit)))_minmax(360px,1fr)]"
             style={{ '--board-fit': 'calc(100dvh - 240px)' } as CSSProperties}
@@ -710,6 +744,7 @@ const BlunderDrillsTab = ({ initialDrillId = null, onConsumeInitialDrill }: Blun
               </div>
             </div>
           </div>
+          )}
         </Card>
       ) : (
         <Card className="text-center">
