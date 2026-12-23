@@ -64,9 +64,14 @@ const TodayStrip = ({ onNavigate }: { onNavigate: (tab: string) => void }) => {
         )}
       </div>
 
-      <Button className="mt-4 w-full" onClick={() => onNavigate('training')}>
-        Ir al plan de hoy
-      </Button>
+      <div className="mt-4 flex flex-col gap-2">
+        <Button variant="secondary" className="w-full" onClick={() => onNavigate('hoy')}>
+          Arrancar bloque de hoy
+        </Button>
+        <Button className="w-full" onClick={() => onNavigate('training')}>
+          Ir al plan de hoy
+        </Button>
+      </div>
     </Card>
   );
 };

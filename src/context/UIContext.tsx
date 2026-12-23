@@ -1,6 +1,11 @@
 import { createContext, useContext, useState } from 'react';
 import type { Dispatch, ReactNode, SetStateAction } from 'react';
 import { getCurrentWeekStart } from '../utils/chessHelpers';
+import useLocalStorage from '../hooks/useLocalStorage';
+
+export const ACTIVE_TAB_KEY = 'chess-dashboard-active-tab';
+/** Sin pestaña guardada se abre en «Hoy / Gimnasio». */
+export const DEFAULT_TAB = 'hoy';
 
 export type GameFilter = 'all' | 'otb' | 'online';
 export type SortField = 'date' | 'opponent' | 'result';
@@ -57,7 +62,10 @@ export const useUI = (): UIContextValue => {
 
 export const UIProvider = ({ children }: { children: ReactNode }) => {
   // UI State
-  const [activeTab, setActiveTab] = useState('overview');
+  // Persistida: se vuelve a la pestaña donde se estaba. Un valor guardado que no
+  // sea texto (storage corrupto) cae al valor por defecto.
+  const [storedTab, setActiveTab] = useLocalStorage<string>(ACTIVE_TAB_KEY, DEFAULT_TAB);
+  const activeTab = typeof storedTab === 'string' && storedTab ? storedTab : DEFAULT_TAB;
   const [gameFilter, setGameFilter] = useState<GameFilter>('otb');
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);

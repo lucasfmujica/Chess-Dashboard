@@ -1,4 +1,4 @@
-import { test, expect, navButton } from './fixtures';
+import { test, expect, navButton, openArchive } from './fixtures';
 
 test.describe('Chess Dashboard - Core Functionality', () => {
   test.beforeEach(async ({ page }) => {
@@ -7,20 +7,34 @@ test.describe('Chess Dashboard - Core Functionality', () => {
 
   test('should load the dashboard homepage', async ({ page }) => {
     await expect(page).toHaveTitle(/Jaque\+/);
-    await expect(page.getByRole('heading', { level: 1, name: 'Resumen' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Hoy / Gimnasio' })).toBeVisible();
     await expect(page.getByRole('navigation', { name: 'Navegación principal' })).toBeVisible();
   });
 
-  test('should display overview tab by default', async ({ page }) => {
-    await expect(navButton(page, 'Resumen')).toHaveAttribute('aria-current', 'page');
+  test('should open on Hoy / Gimnasio by default', async ({ page }) => {
+    await expect(navButton(page, 'Hoy / Gimnasio')).toHaveAttribute('aria-current', 'page');
   });
 
   test('should navigate between tabs', async ({ page }) => {
-    for (const tab of ['Progreso de ELO', 'Torneos', 'Repertorio', 'Plan de entrenamiento']) {
+    await openArchive(page);
+    for (const tab of ['Progreso 1950', 'Torneos', 'Repertorio', 'Plan de entrenamiento']) {
       await navButton(page, tab).click();
       await expect(navButton(page, tab)).toHaveAttribute('aria-current', 'page');
-      await expect(navButton(page, 'Resumen')).not.toHaveAttribute('aria-current', 'page');
+      await expect(navButton(page, 'Hoy / Gimnasio')).not.toHaveAttribute('aria-current', 'page');
     }
+  });
+
+  test('should keep Más / Archivo closed until opened, and open it when a tab inside is active', async ({ page }) => {
+    const toggle = page.getByRole('button', { name: /Más \/ Archivo/ });
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(navButton(page, 'Resumen')).toBeHidden();
+
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await navButton(page, 'Resumen').click();
+    await page.reload();
+    // La pestaña activa se recuerda y su grupo se abre solo.
+    await expect(navButton(page, 'Resumen')).toHaveAttribute('aria-current', 'page');
   });
 
   test('should filter games (OTB, Online, All)', async ({ page }) => {
@@ -52,7 +66,7 @@ test.describe('Chess Dashboard - Core Functionality', () => {
 
   test('should open and close the mobile menu', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 667 });
-    const overview = navButton(page, 'Resumen');
+    const overview = navButton(page, 'Hoy / Gimnasio');
 
     await page.getByRole('button', { name: 'Abrir menú' }).click();
     await expect(overview).toBeInViewport();

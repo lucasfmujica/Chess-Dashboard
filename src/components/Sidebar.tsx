@@ -1,5 +1,6 @@
+import { useState } from 'react';
 import type { ComponentType, Dispatch, SetStateAction } from 'react';
-import { ChevronDoubleLeftIcon, XMarkIcon } from '@heroicons/react/24/outline';
+import { ChevronDoubleLeftIcon, ChevronDownIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { LogoMark } from './brand/Logo';
 import { APP_NAME } from '../config/brand';
 import type { Game, PlayerInfo } from '../types/chess';
@@ -31,6 +32,12 @@ interface SidebarProps {
   playerInfo: PlayerInfo;
   filteredGames: Game[];
   navigationSections: NavigationSection[];
+  /**
+   * Todo lo que no es de los tres roles de trabajo. Se muestra bajo un grupo
+   * «Más / Archivo» cerrado por defecto; se abre solo si la pestaña activa
+   * está adentro, para que se vea dónde estás.
+   */
+  archiveSections?: NavigationSection[];
   activeTab: string;
   setActiveTab: Dispatch<SetStateAction<string>>;
 }
@@ -43,11 +50,49 @@ const Sidebar = ({
   playerInfo,
   filteredGames,
   navigationSections,
+  archiveSections = [],
   activeTab,
   setActiveTab,
 }: SidebarProps) => {
   // A nav item is active for its own id and any sub-tab (e.g. by-color-white).
   const isActive = (id: string) => activeTab === id || activeTab.startsWith(`${id}-`);
+  const archiveHasActive = archiveSections.some(g => g.items.some(i => isActive(i.id)));
+  // Abierto a mano; si la pestaña activa está adentro, está abierto igual.
+  const [archiveOpenByHand, setArchiveOpenByHand] = useState(false);
+  const archiveOpen = archiveOpenByHand || archiveHasActive;
+  const renderItems = (items: NavigationTab[]) => (
+    <div className="space-y-px">
+              {items.map(tab => {
+                const active = isActive(tab.id);
+                return (
+                  <button
+                    key={tab.id}
+                    onClick={() => {
+                      setActiveTab(tab.id);
+                      setIsMobileMenuOpen(false);
+                    }}
+                    className={`w-full flex items-center gap-2.5 px-3 py-1.5 rounded text-sm font-medium transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                      active ? 'bg-accent/10 text-accent' : 'text-fg-muted hover:bg-app hover:text-fg'
+                    } ${isSidebarCollapsed ? 'lg:justify-center lg:px-2 lg:py-2' : ''}`}
+                    aria-label={tab.label}
+                    aria-current={active ? 'page' : undefined}
+                    title={isSidebarCollapsed ? tab.label : ''}
+                  >
+                    <tab.icon className={`w-5 h-5 shrink-0 ${isSidebarCollapsed ? 'hidden lg:block' : 'hidden'}`} aria-hidden="true" />
+                    {!isSidebarCollapsed ? <span>{tab.label}</span> : <span className="lg:hidden">{tab.label}</span>}
+                    {tab.badge ? (
+                      <span
+                        className="ml-auto font-mono text-xs tabular-nums text-fg-subtle"
+                        title={`${tab.badge} pendiente${tab.badge > 1 ? 's' : ''}`}
+                      >
+                        {tab.badge}
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
+  );
   const delta = playerInfo.elo_change_last_tournament;
   return (
     <aside
@@ -113,39 +158,36 @@ const Sidebar = ({
             ) : (
               <p className="px-3 mb-1 text-label">{group.section}</p>
             )}
-            <div className="space-y-px">
-              {group.items.map(tab => {
-                const active = isActive(tab.id);
-                return (
-                  <button
-                    key={tab.id}
-                    onClick={() => {
-                      setActiveTab(tab.id);
-                      setIsMobileMenuOpen(false);
-                    }}
-                    className={`w-full flex items-center gap-2.5 px-3 py-1.5 rounded text-sm font-medium transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-                      active ? 'bg-accent/10 text-accent' : 'text-fg-muted hover:bg-app hover:text-fg'
-                    } ${isSidebarCollapsed ? 'lg:justify-center lg:px-2 lg:py-2' : ''}`}
-                    aria-label={tab.label}
-                    aria-current={active ? 'page' : undefined}
-                    title={isSidebarCollapsed ? tab.label : ''}
-                  >
-                    <tab.icon className={`w-5 h-5 shrink-0 ${isSidebarCollapsed ? 'hidden lg:block' : 'hidden'}`} aria-hidden="true" />
-                    {!isSidebarCollapsed ? <span>{tab.label}</span> : <span className="lg:hidden">{tab.label}</span>}
-                    {tab.badge ? (
-                      <span
-                        className="ml-auto font-mono text-xs tabular-nums text-fg-subtle"
-                        title={`${tab.badge} pendiente${tab.badge > 1 ? 's' : ''}`}
-                      >
-                        {tab.badge}
-                      </span>
-                    ) : null}
-                  </button>
-                );
-              })}
-            </div>
+            {renderItems(group.items)}
           </div>
         ))}
+
+        {archiveSections.length > 0 && (
+          <div className="mt-5 border-t border-hairline pt-3">
+            <button
+              type="button"
+              onClick={() => setArchiveOpenByHand(open => !open)}
+              aria-expanded={archiveOpen}
+              aria-controls="nav-archive"
+              className={`flex w-full items-center justify-between rounded px-3 py-1.5 text-label ${isSidebarCollapsed ? 'lg:hidden' : ''} hover:bg-app focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent`}
+            >
+              <span>Más / Archivo</span>
+              <ChevronDownIcon
+                className={`h-4 w-4 transition-transform ${archiveOpen ? 'rotate-180' : ''}`}
+                aria-hidden="true"
+              />
+            </button>
+            {/* Con la barra en modo íconos (solo escritorio) los ítems quedan siempre a mano. */}
+            <div id="nav-archive" className={archiveOpen ? '' : isSidebarCollapsed ? 'hidden lg:block' : 'hidden'}>
+              {archiveSections.map(group => (
+                <div key={group.section} className="mt-3">
+                  <p className={`px-3 mb-1 text-label ${isSidebarCollapsed ? 'lg:hidden' : ''}`}>{group.section}</p>
+                  {renderItems(group.items)}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </nav>
     </aside>
   );

@@ -1,0 +1,692 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { Chessboard } from 'react-chessboard';
+import { boardSquareStyles } from '../boardTheme';
+import BoardFrame from '../BoardFrame';
+import { Badge, Button, Card, CardHeader, SegmentedControl } from '../../ui';
+import { PieceGlyph } from '../../ui/PieceGlyph';
+import PuzzleBoard from '../PuzzleBoard';
+import CalculationExercise from '../CalculationExercise';
+import PlayoutBoard from '../PlayoutBoard';
+import EndgameContinuationReplay from '../EndgameContinuationReplay';
+import BlockTimer from '../BlockTimer';
+import BlockSummary from './BlockSummary';
+import { useModal } from '../../modals/ModalContext';
+import { useBlunderDrills } from '../../../hooks/useBlunderDrills';
+import { useEndgameDrills } from '../../../hooks/useEndgameDrills';
+import { useConversionQueue } from '../../../hooks/useConversionQueue';
+import { useConcepts } from '../../../hooks/useConcepts';
+import useLocalStorage from '../../../hooks/useLocalStorage';
+import { useGames } from '../../../context/GamesContext';
+import { archivedBlitzIds } from '../../../utils/blitzArchive';
+import { errorTypeOf, type ErrorType } from '../../../utils/errorType';
+import { countDrillsByPosition } from '../../../utils/repeatedMistakes';
+import {
+  BLOCK_SIZE_KEY,
+  appendBlockHistory,
+  buildDailyBlock,
+  clearBlockSession,
+  computeBlockSummary,
+  loadBlockSession,
+  saveBlockSession,
+  todayDayKey,
+  type BlockResult,
+  type BlockSession,
+  type BlockSummary as BlockSummaryData,
+  type DailyBlockItem,
+} from '../../../utils/dailyBlock';
+import type { ConversionItem } from '../../../constants/conversionQueue';
+import type { RecordOptions } from '../../../hooks/useConversionQueue';
+
+/**
+ * «Hoy / Gimnasio»: un bloque de 15 a 20 ejercicios (o 10 en modo liviano),
+ * mitad finales y mitad táctica, en una lista que se congela al arrancar.
+ * No escribe sesiones en la base: cada ejercicio guarda su resultado por el
+ * mismo camino que su pestaña de Ejercicios; el bloque solo vive en localStorage.
+ */
+
+const DEFAULT_SIZE = 18;
+const LIGHT_SIZE = 10;
+const SIZE_OPTIONS = [15, 16, 17, 18, 19, 20];
+
+const sanitizeSize = (n: unknown): number =>
+  n === LIGHT_SIZE || (typeof n === 'number' && SIZE_OPTIONS.includes(n)) ? n : DEFAULT_SIZE;
+
+const QUESTIONS = '¿Qué amenaza el rival? · ¿Cómo lo gano? · ¿Cómo me va a ganar?';
+
+const BOARD_GRID =
+  'p-4 grid gap-6 sm:p-6 xl:grid-cols-[minmax(0,var(--board-user,var(--board-fit)))_minmax(360px,1fr)]';
+const boardFit = { '--board-fit': 'calc(100dvh - 300px)' } as CSSProperties;
+
+const secondsSince = (start: number) => Math.max(0, Math.round((Date.now() - start) / 1000));
+
+const refKey = (r: { kind: string; id: string }) => `${r.kind}:${r.id}`;
+
+interface ExerciseProps<T> {
+  item: T;
+  /**
+   * Se llama una sola vez por ejercicio, con el primer resultado. `ownNext`
+   * avisa que el ejercicio tiene su propio "Siguiente" (Cálculo) y el del
+   * bloque debe esperarlo.
+   */
+  onResolved: (correct: boolean, ownNext?: boolean) => void;
+  /** Para los ejercicios con "Siguiente" propio (Cálculo). */
+  onNext: () => void;
+}
+
+type Resolved = { correct: boolean; seconds: number; ownNext: boolean } | null;
+
+/* ───────────────────────── Táctica ───────────────────────── */
+
+const BlunderExercise = ({
+  item,
+  onResolved,
+  onNext,
+}: ExerciseProps<Extract<DailyBlockItem, { kind: 'blunder' }>>) => {
+  const [mode, setMode] = useState<'solve' | 'calculo'>('solve');
+  const { drill } = item;
+  const orientation: 'white' | 'black' = drill.game.color === 'B' ? 'black' : 'white';
+  return (
+    <div className={BOARD_GRID} style={boardFit}>
+      <div className="min-w-0">
+        {mode === 'calculo' ? (
+          <CalculationExercise
+            fen={drill.fenBefore}
+            bestMoveUci={drill.bestMoveUci}
+            orientation={orientation}
+            resetKey={drill.id}
+            itemId={drill.id}
+            onGraded={correct => onResolved(correct, true)}
+            onNext={onNext}
+          />
+        ) : (
+          <PuzzleBoard
+            fen={drill.fenBefore}
+            bestMoveUci={drill.bestMoveUci}
+            orientation={orientation}
+            resetKey={drill.id}
+            onFirstResult={correct => onResolved(correct)}
+          />
+        )}
+      </div>
+      <div className="min-w-0 space-y-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge tone="alert">Táctica</Badge>
+          <Badge tone="neutral">Juegan las {orientation === 'white' ? 'blancas' : 'negras'}</Badge>
+        </div>
+        <SegmentedControl
+          aria-label="Modo de táctica"
+          value={mode}
+          onChange={setMode}
+          options={[
+            { value: 'solve', label: 'Resolver' },
+            { value: 'calculo', label: 'Cálculo' },
+          ]}
+        />
+      </div>
+    </div>
+  );
+};
+
+/* ───────────────────────── Finales ───────────────────────── */
+
+const EndgameExercise = ({
+  item,
+  onResolved,
+}: Omit<ExerciseProps<Extract<DailyBlockItem, { kind: 'endgame' }>>, 'onNext'>) => {
+  const { drill } = item;
+  const [finished, setFinished] = useState(false);
+  const [showContinuation, setShowContinuation] = useState(false);
+  const orientation: 'white' | 'black' = drill.game.color === 'B' ? 'black' : 'white';
+  return (
+    <div className={BOARD_GRID} style={boardFit}>
+      <div className="min-w-0">
+        {/* Oculto y no desmontado: desmontar reinicia la partida jugada. */}
+        <div className={showContinuation ? 'hidden' : ''}>
+          <PlayoutBoard
+            fen={drill.fen}
+            orientation={orientation}
+            resetKey={drill.id}
+            onFinish={clean => {
+              setFinished(true);
+              onResolved(clean);
+            }}
+          />
+        </div>
+        {showContinuation && (
+          <EndgameContinuationReplay gameId={drill.gameId} fromPly={drill.ply} orientation={orientation} />
+        )}
+      </div>
+      <div className="min-w-0 space-y-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge tone="accent">Final</Badge>
+          <Badge tone="neutral">Juegan las {orientation === 'white' ? 'blancas' : 'negras'}</Badge>
+        </div>
+        <p className="text-sm text-fg-muted">
+          {finished
+            ? 'Terminado. Podés ver cómo siguió la partida real antes de pasar al siguiente.'
+            : 'Jugalo contra el motor hasta el final.'}
+        </p>
+        {finished && (
+          <Button variant="secondary" onClick={() => setShowContinuation(v => !v)}>
+            {showContinuation ? '← Volver a mi partida' : 'Ver cómo siguió la partida real'}
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+};
+
+/* ───────────────────────── Conversión ───────────────────────── */
+
+const ConversionExercise = ({
+  item,
+  onResolved,
+}: Omit<ExerciseProps<Extract<DailyBlockItem, { kind: 'conversion' }>>, 'onNext'>) => {
+  const data: ConversionItem = item.item;
+  const [revealed, setRevealed] = useState(false);
+  const [answered, setAnswered] = useState(false);
+  const playable = data.acceptedUci.length > 0;
+  const question = data.kind === 'conversion' ? '¿Mantuve la ventaja?' : '¿Lo resolví?';
+  const answer = (correct: boolean) => {
+    setAnswered(true);
+    onResolved(correct);
+  };
+  return (
+    <div className={BOARD_GRID} style={boardFit}>
+      <div className="min-w-0">
+        {playable ? (
+          <PuzzleBoard
+            fen={data.fen}
+            bestMoveUci={data.acceptedUci[0]}
+            acceptedUci={data.acceptedUci}
+            orientation={data.color}
+            resetKey={data.id}
+            onFirstResult={correct => onResolved(correct)}
+          />
+        ) : (
+          <BoardFrame>
+            <Chessboard
+              options={{
+                position: data.fen,
+                boardOrientation: data.color,
+                allowDragging: false,
+                showNotation: true,
+                ...boardSquareStyles,
+              }}
+            />
+          </BoardFrame>
+        )}
+      </div>
+      <div className="min-w-0 space-y-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge tone="accent">Conversión</Badge>
+          <Badge tone="neutral">
+            <PieceGlyph color={data.color === 'white' ? 'W' : 'B'} /> Juegan las{' '}
+            {data.color === 'white' ? 'blancas' : 'negras'}
+          </Badge>
+        </div>
+        {!playable && !revealed && (
+          <div className="space-y-3">
+            <p className="font-serif text-lg font-semibold text-fg">{question}</p>
+            <p className="text-sm text-fg-muted">Pensá el plan y después mostralo para autoevaluarte.</p>
+            <Button variant="primary" className="h-11 w-full" onClick={() => setRevealed(true)}>
+              Mostrar el plan
+            </Button>
+          </div>
+        )}
+        {!playable && revealed && (
+          <div className="space-y-3">
+            {data.plan && <p className="font-serif text-base text-fg">{data.plan}</p>}
+            {!answered && (
+              <>
+                <p className="font-serif text-lg font-semibold text-fg">{question}</p>
+                <div className="flex gap-3">
+                  <Button variant="danger" className="h-11 flex-1" onClick={() => answer(false)}>
+                    No
+                  </Button>
+                  <Button variant="primary" className="h-11 flex-1" onClick={() => answer(true)}>
+                    Sí
+                  </Button>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+/* ───────────────────────── Vista ───────────────────────── */
+
+type Phase = 'home' | 'active' | 'summary';
+
+interface TodayBlockTabProps {
+  onNavigate?: (tab: string) => void;
+}
+
+const SHORTCUTS: { id: string; label: string }[] = [
+  { id: 'drills', label: 'Cálculo' },
+  { id: 'drills-endgames', label: 'Finales' },
+  { id: 'drills-conversion', label: 'Conversión' },
+  { id: 'drills-repetidas', label: 'Repetidas' },
+  { id: 'training', label: 'Plan de entrenamiento' },
+];
+
+const TodayBlockTab = ({ onNavigate }: TodayBlockTabProps) => {
+  const modal = useModal();
+  const blunderDrills = useBlunderDrills();
+  const endgameDrills = useEndgameDrills();
+  const { games } = useGames();
+  const { concepts, loading: conceptsLoading, error: conceptsError } = useConcepts();
+
+  // Las posiciones de conversión viven en su propio chunk: se piden recién acá.
+  const [conversionItems, setConversionItems] = useState<ConversionItem[]>([]);
+  const [conversionFailed, setConversionFailed] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    void import('../../../constants/conversionQueue')
+      .then(m => {
+        if (!cancelled) setConversionItems(m.ALL_CONVERSION_ITEMS);
+      })
+      // Si falla el chunk, el bloque sigue con finales y táctica en vez de
+      // quedar en «Cargando…»; el relleno cruzado cubre lo que falte.
+      .catch(() => {
+        if (!cancelled) setConversionFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  const conversionQueue = useConversionQueue(conversionItems);
+
+  const [storedSize, setStoredSize] = useLocalStorage<number>(BLOCK_SIZE_KEY, DEFAULT_SIZE);
+  const size = sanitizeSize(storedSize);
+
+  const [phase, setPhase] = useState<Phase>('home');
+  const [dayKey] = useState(() => todayDayKey());
+  const [saved, setSaved] = useState<BlockSession | null>(() => loadBlockSession(dayKey));
+
+  const [items, setItems] = useState<DailyBlockItem[]>([]);
+  const [index, setIndex] = useState(0);
+  const [results, setResults] = useState<BlockResult[]>([]);
+  const [startedAt, setStartedAt] = useState(0);
+  const [exerciseStartedAt, setExerciseStartedAt] = useState(0);
+  const [resolved, setResolved] = useState<Resolved>(null);
+  const [summary, setSummary] = useState<BlockSummaryData | null>(null);
+  const [tick, setTick] = useState(() => Date.now());
+
+  const ready =
+    !blunderDrills.loading &&
+    !endgameDrills.loading &&
+    (conversionItems.length > 0 || conversionFailed) &&
+    conversionQueue.syncedAt !== null &&
+    !conceptsLoading;
+
+  const errorTypes = useMemo(() => {
+    const map = new Map<string, ErrorType>();
+    for (const d of blunderDrills.drills) map.set(d.id, errorTypeOf(d));
+    return map;
+  }, [blunderDrills.drills]);
+  const errorTypesRef = useRef(errorTypes);
+  errorTypesRef.current = errorTypes;
+  const typeOfId = useCallback((id: string): ErrorType => errorTypesRef.current.get(id) ?? 'unclassified', []);
+
+  // Sin conceptos cargados no se sabe qué posiciones protegen: no se archiva nada.
+  const conceptsUnknown = conceptsLoading || !!conceptsError;
+  const archivedIds = useMemo(
+    () => (conceptsUnknown ? new Set<string>() : archivedBlitzIds(blunderDrills.drills, games, concepts)),
+    [blunderDrills.drills, games, concepts, conceptsUnknown]
+  );
+
+  const build = useCallback(
+    (blockSize: number) =>
+      buildDailyBlock({
+        blunders: blunderDrills.drills,
+        endgames: endgameDrills.drills,
+        conversion: conversionItems,
+        conversionProgress: conversionQueue.progress,
+        size: blockSize,
+        dayKey,
+        now: Date.now(),
+        archivedIds,
+        errorTypeOf: d => errorTypes.get(d.id) ?? 'unclassified',
+        countByPosition: countDrillsByPosition(blunderDrills.drills),
+      }),
+    [blunderDrills.drills, endgameDrills.drills, conversionItems, conversionQueue.progress, dayKey, archivedIds, errorTypes]
+  );
+
+  // Solo en la portada: durante el bloque la lista está congelada y responder
+  // cambia el progreso, así que recalcular acá no tiene sentido.
+  const preview = useMemo(() => (phase === 'home' && ready ? build(size) : null), [phase, ready, build, size]);
+
+  useEffect(() => {
+    if (phase !== 'active') return;
+    const id = setInterval(() => setTick(Date.now()), 30_000);
+    return () => clearInterval(id);
+  }, [phase]);
+
+  const persist = useCallback(
+    (nextIndex: number, nextResults: BlockResult[], list: DailyBlockItem[], start: number) => {
+      const session: BlockSession = {
+        dayKey,
+        size: list.length,
+        itemRefs: list.map(i => ({ kind: i.kind, id: i.id })),
+        currentIndex: nextIndex,
+        startedAt: start,
+        results: nextResults,
+      };
+      saveBlockSession(session);
+      return session;
+    },
+    [dayKey]
+  );
+
+  const begin = (list: DailyBlockItem[], at: number, start: number, doneResults: BlockResult[]) => {
+    setItems(list);
+    setIndex(at);
+    setResults(doneResults);
+    setStartedAt(start);
+    setExerciseStartedAt(Date.now());
+    setResolved(null);
+    setSummary(null);
+    setPhase('active');
+    persist(at, doneResults, list, start);
+  };
+
+  const startNew = () => {
+    const block = build(size);
+    if (block.items.length === 0) return;
+    const now = Date.now();
+    setTick(now);
+    begin(block.items, 0, now, []);
+  };
+
+  const resume = () => {
+    if (!saved) return;
+    const byRef = new Map<string, DailyBlockItem>();
+    for (const d of blunderDrills.drills) byRef.set(`blunder:${d.id}`, { kind: 'blunder', id: d.id, drill: d });
+    for (const d of endgameDrills.drills) byRef.set(`endgame:${d.id}`, { kind: 'endgame', id: d.id, drill: d });
+    for (const c of conversionItems) byRef.set(`conversion:${c.id}`, { kind: 'conversion', id: c.id, item: c });
+    const list = saved.itemRefs.flatMap(r => byRef.get(refKey(r)) ?? []);
+    if (list.length === 0) {
+      clearBlockSession();
+      setSaved(null);
+      return;
+    }
+    // El tiempo fuera del bloque no cuenta: se retoma desde lo ya trabajado.
+    const worked = saved.results.reduce((s, r) => s + (r.seconds ?? 0), 0);
+    const now = Date.now();
+    setTick(now);
+    const start = now - worked * 1000;
+    // Se había resuelto el último ejercicio y faltaba «Ver resumen».
+    if (saved.currentIndex >= list.length) {
+      setStartedAt(start);
+      finish(saved.results, start);
+      return;
+    }
+    begin(list, saved.currentIndex, start, saved.results);
+  };
+
+  const exit = async () => {
+    const ok = await modal.confirm(
+      'Salís del bloque. Queda guardado para retomarlo hoy.',
+      'Salir del bloque'
+    );
+    if (!ok) return;
+    // Un ejercicio ya resuelto está en `results` y su índice ya pasó al siguiente.
+    setSaved(persist(index + (resolved ? 1 : 0), results, items, startedAt));
+    setPhase('home');
+  };
+
+  const finish = (finalResults: BlockResult[], start: number) => {
+    const finishedAt = Date.now();
+    const s = computeBlockSummary(finalResults, start, finishedAt, typeOfId);
+    appendBlockHistory(dayKey, s, finishedAt);
+    clearBlockSession();
+    setSaved(null);
+    setSummary(s);
+    setPhase('summary');
+  };
+
+  const advance = () => {
+    const current = items[index];
+    if (!current) return;
+    // Un ejercicio resuelto ya quedó en `results` (y en localStorage) al
+    // responder; acá solo se saltea el que no se contestó.
+    const nextResults: BlockResult[] = resolved
+      ? results
+      : [...results, { kind: current.kind, id: current.id, outcome: 'skipped' }];
+    if (index + 1 >= items.length) {
+      finish(nextResults, startedAt);
+      return;
+    }
+    setResults(nextResults);
+    setIndex(index + 1);
+    setExerciseStartedAt(Date.now());
+    setResolved(null);
+    persist(index + 1, nextResults, items, startedAt);
+  };
+
+  const current = items[index];
+
+  /** Primer resultado del ejercicio en pantalla: lo guarda su SRS y congela el reloj. */
+  const handleResolved = (correct: boolean, ownNext = false) => {
+    if (!current || resolved) return;
+    const seconds = secondsSince(exerciseStartedAt);
+    setResolved({ correct, seconds, ownNext });
+    // El resultado se guarda ya, no al tocar «Siguiente»: salir o recargar
+    // ahora no lo pierde ni deja repetir el ejercicio (doble repaso del SRS).
+    const nextResults: BlockResult[] = [
+      ...results,
+      { kind: current.kind, id: current.id, outcome: correct ? 'correct' : 'wrong', seconds },
+    ];
+    setResults(nextResults);
+    persist(index + 1, nextResults, items, startedAt);
+    if (current.kind === 'blunder') void blunderDrills.solve(current.id, correct);
+    else if (current.kind === 'endgame') void endgameDrills.review(current.id, correct);
+    else {
+      const opts: RecordOptions = { seconds: secondsSince(exerciseStartedAt) };
+      void conversionQueue.record(current.item, correct, opts);
+    }
+  };
+
+  if (phase === 'summary' && summary) {
+    return (
+      <div className="space-y-6">
+        <BlockSummary summary={summary} onRestart={() => setPhase('home')} />
+      </div>
+    );
+  }
+
+  if (phase === 'active' && current) {
+    const sessionMinutes = Math.max(0, Math.floor((tick - startedAt) / 60_000));
+    const last = index + 1 >= items.length;
+    return (
+      <div className="space-y-4">
+        <Card flush className="overflow-hidden">
+          <div className="border-b border-hairline bg-surface-2 px-5 py-3 sm:px-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span className="font-mono text-sm tabular-nums text-fg" data-testid="block-progress">
+                {index + 1} / {items.length} · {sessionMinutes} min
+              </span>
+              <div className="flex items-center gap-3">
+                <BlockTimer
+                  startedAt={exerciseStartedAt}
+                  frozen={resolved !== null}
+                  frozenSeconds={resolved?.seconds}
+                />
+                <Button variant="secondary" size="sm" onClick={() => void exit()}>
+                  Salir del bloque
+                </Button>
+              </div>
+            </div>
+            <div
+              className="mt-2 h-1.5 overflow-hidden rounded-sm bg-surface"
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={items.length}
+              aria-valuenow={index + 1}
+              aria-label="Progreso del bloque"
+            >
+              <div
+                className="h-full bg-accent transition-all duration-300"
+                style={{ width: `${((index + 1) / items.length) * 100}%` }}
+              />
+            </div>
+            <p className="mt-2 text-xs text-fg-subtle">{QUESTIONS}</p>
+          </div>
+
+          {current.kind === 'blunder' && (
+            <BlunderExercise
+              key={refKey(current)}
+              item={current}
+              onResolved={handleResolved}
+              onNext={() => advance()}
+            />
+          )}
+          {current.kind === 'endgame' && (
+            <EndgameExercise key={refKey(current)} item={current} onResolved={handleResolved} />
+          )}
+          {current.kind === 'conversion' && (
+            <ConversionExercise key={refKey(current)} item={current} onResolved={handleResolved} />
+          )}
+
+          <div className="flex flex-wrap items-center gap-3 border-t border-hairline px-5 py-3 sm:px-6">
+            {resolved ? (
+              <>
+                <span className={`text-sm font-medium ${resolved.correct ? 'text-win' : 'text-loss'}`}>
+                  {resolved.correct ? 'Correcto' : 'Fallado'}
+                </span>
+                {resolved.ownNext ? (
+                  // Cálculo registra la pregunta de candidatas antes de ofrecer su propio «Siguiente».
+                  <span className="ml-auto text-xs text-fg-subtle">
+                    Terminá el registro de candidatas para seguir.
+                  </span>
+                ) : (
+                  <Button variant="primary" className="ml-auto" onClick={() => advance()}>
+                    {last ? 'Ver resumen' : 'Siguiente →'}
+                  </Button>
+                )}
+              </>
+            ) : (
+              <Button variant="ghost" className="ml-auto" onClick={() => advance()}>
+                Saltar
+              </Button>
+            )}
+          </div>
+        </Card>
+      </div>
+    );
+  }
+
+  // Portada
+  const available = preview?.items.length ?? 0;
+  const shortfall = preview?.shortfall ?? null;
+  return (
+    <div className="space-y-6">
+      <Card className="space-y-5">
+        <CardHeader
+          title="Bloque de hoy"
+          subtitle="Finales y táctica intercalados. La lista se arma al arrancar y no cambia mientras respondés."
+        />
+
+        {saved && (
+          <div className="rounded border border-accent/40 bg-accent/10 p-4">
+            <p className="font-medium text-fg">Tenés un bloque a medias</p>
+            <p className="mt-1 text-sm text-fg-muted">
+              Quedaste en el ejercicio {Math.min(saved.currentIndex + 1, saved.itemRefs.length)} de{' '}
+              {saved.itemRefs.length}.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-3">
+              <Button variant="primary" onClick={resume} disabled={!ready}>
+                Retomar bloque de hoy
+              </Button>
+            </div>
+          </div>
+        )}
+
+        <div>
+          <p className="text-label mb-2">Tamaño del bloque</p>
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Tamaño del bloque">
+            <Button
+              variant="secondary"
+              size="sm"
+              aria-label="Un ejercicio menos"
+              disabled={size <= SIZE_OPTIONS[0] || size === LIGHT_SIZE}
+              onClick={() => setStoredSize(size - 1)}
+            >
+              −
+            </Button>
+            {SIZE_OPTIONS.map(n => (
+              <Button
+                key={n}
+                variant={n === size ? 'primary' : 'secondary'}
+                size="sm"
+                aria-pressed={n === size}
+                onClick={() => setStoredSize(n)}
+              >
+                {n}
+              </Button>
+            ))}
+            <Button
+              variant="secondary"
+              size="sm"
+              aria-label="Un ejercicio más"
+              disabled={size >= SIZE_OPTIONS[SIZE_OPTIONS.length - 1] || size === LIGHT_SIZE}
+              onClick={() => setStoredSize(size + 1)}
+            >
+              +
+            </Button>
+          </div>
+          <Button
+            variant={size === LIGHT_SIZE ? 'primary' : 'secondary'}
+            className="mt-3 h-auto flex-col items-start gap-0 py-2"
+            aria-pressed={size === LIGHT_SIZE}
+            onClick={() => setStoredSize(LIGHT_SIZE)}
+          >
+            <span>Modo liviano ({LIGHT_SIZE})</span>
+            <span className="text-xs font-normal opacity-80">10 ejercicios · 20 a 25 min</span>
+          </Button>
+        </div>
+
+        {preview && shortfall && (
+          <p className="text-sm text-fg-muted" role="status">
+            {shortfall.side === 'endgames'
+              ? `Hoy hay menos finales disponibles: ${shortfall.actual} de ${shortfall.target}.`
+              : `Hoy hay menos ejercicios de táctica disponibles: ${shortfall.actual} de ${shortfall.target}.`}
+          </p>
+        )}
+        {preview && available < size && (
+          <p className="text-sm text-fg-muted" role="status">
+            Hay {available} ejercicio{available === 1 ? '' : 's'} disponible{available === 1 ? '' : 's'} para un
+            bloque de {size}.
+          </p>
+        )}
+
+        <Button
+          variant="primary"
+          className="h-14 w-full text-base"
+          disabled={!ready || available === 0}
+          onClick={startNew}
+        >
+          {ready ? 'Arrancar bloque de hoy' : 'Cargando…'}
+        </Button>
+        {saved && <p className="text-xs text-fg-subtle">Arrancar uno nuevo reemplaza el bloque guardado.</p>}
+      </Card>
+
+      <Card>
+        <CardHeader title="Accesos rápidos" subtitle="Ejercicios y plan de entrenamiento" />
+        <div className="mt-3 flex flex-wrap gap-2">
+          {SHORTCUTS.map(s => (
+            <Button key={s.id} variant="secondary" size="sm" onClick={() => onNavigate?.(s.id)}>
+              {s.label}
+            </Button>
+          ))}
+        </div>
+      </Card>
+    </div>
+  );
+};
+
+export default TodayBlockTab;
