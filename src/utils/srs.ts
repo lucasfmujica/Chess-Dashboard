@@ -16,3 +16,11 @@ export const nextReviewAt = (lastReviewed: number | undefined, confidence: numbe
 /** Nudge confidence 1-5 up/down by one step in response to a review outcome. */
 export const nudgeConfidence = (confidence: number | undefined, correct: boolean): number =>
   correct ? Math.min(5, (confidence ?? 3) + 1) : Math.max(1, (confidence ?? 3) - 1);
+
+/** A confidence picked by hand: an integer 1-5, otherwise ignored. */
+export const validConfidence = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 5;
+
+/** The picked confidence when valid; otherwise the usual one-step nudge. */
+export const resolveConfidence = (current: number | undefined, correct: boolean, override?: number): number =>
+  validConfidence(override) ? override : nudgeConfidence(current, correct);

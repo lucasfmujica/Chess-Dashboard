@@ -16,6 +16,9 @@ import { PieceLabel } from '../../ui/PieceGlyph';
 import { ecoNames } from '../../../constants/ecoNames';
 import EndgameContinuationReplay from '../EndgameContinuationReplay';
 import PlayoutBoard from '../PlayoutBoard';
+import PhysicalBoardExercise from '../PhysicalBoardExercise';
+import PhysicalBoardToggle from '../PhysicalBoardToggle';
+import { usePhysicalBoardMode } from '../../../hooks/usePhysicalBoardMode';
 import type { EndgameDrill, EndgameType } from '../../../types/endgames';
 
 type ColorFilter = 'all' | 'W' | 'B';
@@ -63,6 +66,7 @@ const EndgameDrillsTab = () => {
    * actually went, for when you want the answer rather than the practice.
    */
   const [mode, setMode] = useState<EndgameMode>('jugar');
+  const [physicalMode] = usePhysicalBoardMode();
 
   const now = Date.now();
 
@@ -180,6 +184,10 @@ const EndgameDrillsTab = () => {
             />
           </div>
           <div>
+            <p className="text-label mb-2">Tablero</p>
+            <PhysicalBoardToggle />
+          </div>
+          <div>
             <p className="text-label mb-2">Cola</p>
             <SegmentedControl
               aria-label="Filtro de cola"
@@ -245,7 +253,20 @@ const EndgameDrillsTab = () => {
             </div>
           </div>
 
-          {/* Same split as the calculation drills. */}
+          {physicalMode ? (
+            <PhysicalBoardExercise
+              fen={current.fen}
+              orientation={orientation}
+              resetKey={current.id}
+              exerciseLabel="Final"
+              endgameReplay={
+                <EndgameContinuationReplay gameId={current.gameId} fromPly={current.ply} orientation={orientation} />
+              }
+              onRecord={({ correct, confidence }) => review(current.id, correct, confidence)}
+              onNext={goNext}
+            />
+          ) : (
+          /* Same split as the calculation drills. */
           <div
             className="p-4 grid gap-6 sm:p-6 xl:grid-cols-[minmax(0,var(--board-user,var(--board-fit)))_minmax(360px,1fr)]"
             style={{ '--board-fit': 'calc(100dvh - 240px)' } as CSSProperties}
@@ -350,6 +371,7 @@ const EndgameDrillsTab = () => {
               </div>
             </div>
           </div>
+          )}
         </Card>
       ) : (
         <Card className="text-center">

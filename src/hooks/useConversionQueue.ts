@@ -41,6 +41,8 @@ export interface RecordOptions {
   seconds?: number;
   thinkSeconds?: number;
   candidatesWritten?: string;
+  /** Confianza 1-5 elegida a mano; sin ella, el ajuste automático de siempre. */
+  confidence?: number;
 }
 
 /** uuid → id estático, para reconstruir el estado desde el servidor. */
@@ -140,7 +142,7 @@ export const useConversionQueue = (items: ConversionItem[] = ALL_CONVERSION_ITEM
   /** Guarda el intento: SRS local primero, después el POST (si falla queda pendiente). */
   const record = useCallback(
     async (item: ConversionItem, correct: boolean, opts: RecordOptions = {}) => {
-      const next: ConversionProgress = applyAttempt(progressRef.current[item.id], correct, Date.now());
+      const next: ConversionProgress = applyAttempt(progressRef.current[item.id], correct, Date.now(), opts.confidence);
       updateProgress({ ...progressRef.current, [item.id]: next });
 
       const attempt: ConversionAttempt = {

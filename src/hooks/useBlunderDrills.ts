@@ -3,7 +3,7 @@ import { fetchBlunderDrills, postBlunderDrills, putBlunderDrill } from '../api/c
 import { mineAllBlunders } from '../engine/mineBlunders';
 import { analyzeAndCacheGame, getCachedAnalysis } from './useGameAnalysis';
 import { fensFromPgn } from '../utils/chessReplay';
-import { nudgeConfidence } from '../utils/srs';
+import { resolveConfidence } from '../utils/srs';
 import { useGames } from '../context/GamesContext';
 import type { BlunderDrill } from '../types/blunders';
 import type { Game } from '../types/chess';
@@ -41,10 +41,10 @@ export interface UseBlunderDrills {
   /** Stockfish-analyze every not-yet-analyzed game, then mine — one click from empty to a full queue. */
   analyzeAndMine: () => Promise<void>;
   cancelBatch: () => void;
-  /** Record a review-mode outcome (nudges confidence via SRS). */
-  review: (id: string, correct: boolean) => Promise<void>;
-  /** Record a solve-mode outcome (grades exact-UCI, nudges confidence). */
-  solve: (id: string, correct: boolean) => Promise<void>;
+  /** Record a review-mode outcome (nudges confidence via SRS, or uses a 1-5 pick). */
+  review: (id: string, correct: boolean, confidenceOverride?: number) => Promise<void>;
+  /** Record a solve-mode outcome (grades exact-UCI, nudges confidence or uses a 1-5 pick). */
+  solve: (id: string, correct: boolean, confidenceOverride?: number) => Promise<void>;
 }
 
 export const useBlunderDrills = (): UseBlunderDrills => {
@@ -123,10 +123,15 @@ export const useBlunderDrills = (): UseBlunderDrills => {
   const cancelBatch = useCallback(() => abortRef.current?.abort(), []);
 
   const applyOutcome = useCallback(
-    async (id: string, correct: boolean, counterField: 'reviewCount' | 'solvedCount') => {
+    async (
+      id: string,
+      correct: boolean,
+      counterField: 'reviewCount' | 'solvedCount',
+      confidenceOverride?: number
+    ) => {
       const current = drills.find(d => d.id === id);
       if (!current) return;
-      const confidence = nudgeConfidence(current.confidence, correct);
+      const confidence = resolveConfidence(current.confidence, correct, confidenceOverride);
       const patch = {
         confidence,
         lastReviewed: Date.now(),
@@ -140,8 +145,16 @@ export const useBlunderDrills = (): UseBlunderDrills => {
     [drills]
   );
 
-  const review = useCallback((id: string, correct: boolean) => applyOutcome(id, correct, 'reviewCount'), [applyOutcome]);
-  const solve = useCallback((id: string, correct: boolean) => applyOutcome(id, correct, 'solvedCount'), [applyOutcome]);
+  const review = useCallback(
+    (id: string, correct: boolean, confidenceOverride?: number) =>
+      applyOutcome(id, correct, 'reviewCount', confidenceOverride),
+    [applyOutcome]
+  );
+  const solve = useCallback(
+    (id: string, correct: boolean, confidenceOverride?: number) =>
+      applyOutcome(id, correct, 'solvedCount', confidenceOverride),
+    [applyOutcome]
+  );
 
   return {
     drills,

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { fetchEndgameDrills, postEndgameDrills, putEndgameDrill } from '../api/client';
 import { mineAllEndgames } from '../engine/mineEndgames';
-import { nudgeConfidence } from '../utils/srs';
+import { resolveConfidence } from '../utils/srs';
 import { useGames } from '../context/GamesContext';
 import type { EndgameDrill } from '../types/endgames';
 
@@ -12,8 +12,8 @@ export interface UseEndgameDrills {
   error: string | null;
   /** Scan every game for an endgame snapshot and insert new ones — instant, no Stockfish needed. */
   mine: () => Promise<void>;
-  /** Record a review outcome (nudges confidence via SRS). */
-  review: (id: string, correct: boolean) => Promise<void>;
+  /** Record a review outcome (nudges confidence via SRS, or uses a 1-5 pick). */
+  review: (id: string, correct: boolean, confidenceOverride?: number) => Promise<void>;
 }
 
 export const useEndgameDrills = (): UseEndgameDrills => {
@@ -51,10 +51,10 @@ export const useEndgameDrills = (): UseEndgameDrills => {
   }, [games, refetch]);
 
   const review = useCallback(
-    async (id: string, correct: boolean) => {
+    async (id: string, correct: boolean, confidenceOverride?: number) => {
       const current = drills.find(d => d.id === id);
       if (!current) return;
-      const confidence = nudgeConfidence(current.confidence, correct);
+      const confidence = resolveConfidence(current.confidence, correct, confidenceOverride);
       const updated = await putEndgameDrill(id, {
         confidence,
         lastReviewed: Date.now(),
