@@ -140,9 +140,20 @@ const answer = (correct: boolean) => {
   return id;
 };
 
+/**
+ * Toca un botón de la portada recién cuando está habilitado: «Retomar» existe
+ * apenas hay sesión guardada pero queda disabled hasta que cargan el chunk de
+ * conversión y la sincronización, y fireEvent.click ignora los botones disabled.
+ */
+const clickWhenEnabled = async (name: string) => {
+  const btn = await screen.findByRole('button', { name });
+  await waitFor(() => expect(btn).toBeEnabled());
+  fireEvent.click(btn);
+};
+
 const start = async () => {
   render(<TodayBlockTab />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Arrancar bloque de hoy' }));
+  await clickWhenEnabled('Arrancar bloque de hoy');
   await screen.findByTestId('block-progress');
 };
 
@@ -218,7 +229,7 @@ describe('TodayBlockTab', () => {
 
     const first = answer(true);
     fireEvent.click(screen.getByRole('button', { name: 'Salir del bloque' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Retomar bloque de hoy' }));
+    await clickWhenEnabled('Retomar bloque de hoy');
 
     await screen.findByTestId('block-progress');
     expect(screen.getByTestId('block-progress')).toHaveTextContent('2 / 10');
@@ -229,14 +240,14 @@ describe('TodayBlockTab', () => {
 
   it('recargar tras responder retoma en el siguiente ejercicio', async () => {
     const { unmount } = render(<TodayBlockTab />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Arrancar bloque de hoy' }));
+    await clickWhenEnabled('Arrancar bloque de hoy');
     await screen.findByTestId('block-progress');
     const frozen = savedSession().itemRefs.map(r => r.id);
     answer(true);
     unmount();
 
     render(<TodayBlockTab />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Retomar bloque de hoy' }));
+    await clickWhenEnabled('Retomar bloque de hoy');
     await screen.findByTestId('block-progress');
     expect(shownId()).toBe(frozen[1]);
   });
