@@ -33,6 +33,8 @@ const ConceptsTab = lazy(() => import('./components/chess/tabs/ConceptsTab'));
 const DiagnosticsTab = lazy(() => import('./components/chess/tabs/DiagnosticsTab'));
 // Diferida: carga los ejercicios (y el chunk de conversión) solo al abrir «Hoy».
 const TodayBlockTab = lazy(() => import('./components/chess/tabs/TodayBlockTab'));
+// Diferida: arrastra el reproductor de ejercicios y solo se usa al abrir el Woodpecker.
+const WoodpeckerView = lazy(() => import('./components/chess/tabs/WoodpeckerView'));
 import {
   Squares2X2Icon,
   CpuChipIcon,
@@ -51,6 +53,7 @@ import {
   UserGroupIcon,
   RocketLaunchIcon,
   PuzzlePieceIcon,
+  ArrowPathIcon,
 } from '@heroicons/react/24/outline';
 import { ByColorPieces } from './components/icons/ChessIcons';
 import { ecoNames } from './constants/ecoNames';
@@ -267,6 +270,7 @@ const ChessDashboard = () => {
       items: [
         { id: 'repertoire', label: 'Repertorio', icon: BookOpenIcon },
         { id: 'drills', label: 'Ejercicios', icon: ExclamationTriangleIcon },
+        { id: 'woodpecker', label: 'Woodpecker y Tu set', icon: ArrowPathIcon },
         { id: 'diagnostics', label: 'Diagnóstico', icon: BeakerIcon, badge: pendingDiagnostics },
         { id: 'concepts', label: 'Conceptos y libros', icon: PuzzlePieceIcon },
         { id: 'opponent-prep', label: 'Prep del rival', icon: UserGroupIcon },
@@ -390,6 +394,10 @@ const ChessDashboard = () => {
           )}
 
           {activeTab === 'hoy' && <LazyTab><TodayBlockTab onNavigate={setActiveTab} /></LazyTab>}
+
+          {(activeTab === 'woodpecker' || activeTab.startsWith('woodpecker-')) && (
+            <LazyTab><WoodpeckerView activeTab={activeTab} onNavigate={setActiveTab} /></LazyTab>
+          )}
 
           {activeTab === 'rating' && <RatingTab eloHistory={eloHistory} onNavigate={setActiveTab} />}
 

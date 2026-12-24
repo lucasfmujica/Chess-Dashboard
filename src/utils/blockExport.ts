@@ -107,3 +107,49 @@ export const blockToFenList = (items: DailyBlockItem[]): string =>
 
 export const exportBlockFilename = (dayKey: string, withSolutions = false): string =>
   `bloque-${dayKey}${withSolutions ? '-soluciones' : ''}.pgn`;
+
+/**
+ * Export del set de Woodpecker: mismo formato que el bloque (un PGN por
+ * posición, con `SetUp`/`FEN`), pero con el nombre del set en vez de la fecha
+ * del bloque. Función hermana de `blockToPgn`: la salida del bloque no cambia.
+ */
+export interface SetExportOptions {
+  /** Nombre visible del set; va en `Event` y en `White`. */
+  name: string;
+  /** `AAAA-MM-DD` de la exportación; por defecto, hoy. */
+  dayKey?: string;
+  withSolutions?: boolean;
+  errorTypeOf?: (drill: BlunderDrill) => ErrorType;
+}
+
+export const setToPgn = (items: DailyBlockItem[], options: SetExportOptions): string => {
+  const dayKey = options.dayKey ?? todayDayKey();
+  const errorTypeOf = options.errorTypeOf ?? defaultErrorTypeOf;
+  // Las comillas romperían el valor de un encabezado PGN.
+  const name = sanitizeComment(options.name).replace(/"/g, "'") || 'Set';
+  const pgnDate = dayKey.replace(/-/g, '.');
+  return items
+    .map((item, i) => {
+      const fen = fenOf(item);
+      const headers = [
+        `[Event "Woodpecker ${name}"]`,
+        '[Site "Jaque+"]',
+        `[Date "${pgnDate}"]`,
+        `[Round "${i + 1}"]`,
+        `[White "${name} ${i + 1}/${items.length}"]`,
+        `[Black "${SIDE_LABEL[item.kind]}"]`,
+        '[Result "*"]',
+        '[SetUp "1"]',
+        `[FEN "${fen}"]`,
+      ].join('\n');
+      const movetext = options.withSolutions
+        ? solutionMovetext(item, fen, errorTypeOf)
+        : `${comment(turnText(fen))} *`;
+      return `${headers}\n\n${movetext}`;
+    })
+    .join('\n\n');
+};
+
+/** `woodpecker-<slug>.pgn` o `woodpecker-<slug>-soluciones.pgn`. */
+export const exportSetFilename = (slug: string, withSolutions = false): string =>
+  `woodpecker-${slug}${withSolutions ? '-soluciones' : ''}.pgn`;
