@@ -12,6 +12,8 @@ import {
   pickWorstMoments,
   type GuidedReviewMoment,
 } from '../../../../utils/guidedReview';
+import { buildCriticalMoments, type CriticalMomentMarker } from '../../../../utils/criticalMoments';
+import EvalGraph from '../../../charts/EvalGraph';
 import type { GameAnalysis } from '../../../../engine/analyzeGame';
 import type { Game } from '../../../../types/chess';
 
@@ -67,11 +69,29 @@ interface MomentStepProps {
   index: number;
   total: number;
   orientation: 'white' | 'black';
+  /** Para la gráfica compacta que aparece al revelar. */
+  evals: number[];
+  side: 'W' | 'B';
+  /** Puntos de los momentos ya cerrados; el actual se suma recién al revelarse. */
+  previousMarkers: CriticalMomentMarker[];
+  currentMarker?: CriticalMomentMarker;
   onNext: (result: MomentResult) => void;
 }
 
+const noop = () => {};
+
 /** Un momento. Se monta con `key` por momento, así que el estado nace limpio en cada uno. */
-const MomentStep = ({ moment, index, total, orientation, onNext }: MomentStepProps) => {
+const MomentStep = ({
+  moment,
+  index,
+  total,
+  orientation,
+  evals,
+  side,
+  previousMarkers,
+  currentMarker,
+  onNext,
+}: MomentStepProps) => {
   const [candidates, setCandidates] = useState('');
   const [outcome, setOutcome] = useState<{ triedSan: string | null; isCorrect: boolean } | null>(
     null
@@ -332,6 +352,16 @@ const MomentStep = ({ moment, index, total, orientation, onNext }: MomentStepPro
               </div>
             )}
 
+            {/* Anti-spoiler: la curva delata dónde están los errores, así que solo existe tras revelar, y solo marca lo revelado. */}
+            <EvalGraph
+              compact
+              evals={evals}
+              ply={moment.ply}
+              side={side}
+              markers={currentMarker ? [...previousMarkers, currentMarker] : previousMarkers}
+              onSelect={noop}
+            />
+
             <Button variant="primary" disabled={!canAdvance} onClick={next} className="w-full sm:w-auto">
               {isLast ? 'Ver resumen' : 'Siguiente momento'}
             </Button>
@@ -344,6 +374,10 @@ const MomentStep = ({ moment, index, total, orientation, onNext }: MomentStepPro
 
 interface SummaryProps {
   results: MomentResult[];
+  evals: number[];
+  side: 'W' | 'B';
+  /** Los 3 peores y los demás errores graves propios. */
+  markers: CriticalMomentMarker[];
   onRestart: () => void;
   onClose: () => void;
 }
@@ -353,7 +387,9 @@ const resultText = (r: MomentResult): string => {
   return r.isCorrect ? 'Acertaste' : `Probaste ${r.triedSan}`;
 };
 
-const Summary = ({ results, onRestart, onClose }: SummaryProps) => {
+const Summary = ({ results, evals, side, markers, onRestart, onClose }: SummaryProps) => {
+  // Selección local: el repaso no tiene visor de la partida (`GameViewerData` no lleva jugada inicial).
+  const [selectedPly, setSelectedPly] = useState(0);
   const tried = results.filter(r => r.triedSan !== null).length;
   const hits = results.filter(r => r.isCorrect).length;
   const discarded = results.filter(r => !r.isCorrect && r.fate === 'discarded').length;
@@ -383,6 +419,14 @@ const Summary = ({ results, onRestart, onClose }: SummaryProps) => {
           </dd>
         </div>
       </dl>
+
+      <EvalGraph
+        evals={evals}
+        ply={selectedPly}
+        side={side}
+        markers={markers}
+        onSelect={setSelectedPly}
+      />
 
       <ul className="divide-y divide-hairline border-y border-hairline">
         {results.map(r => (
@@ -427,6 +471,13 @@ const GuidedReview = ({ game, analysis, onClose }: GuidedReviewProps) => {
 
   const orientation = game.color === 'W' ? 'white' : 'black';
   const index = results.length;
+  const side = game.color === 'B' ? 'B' : 'W';
+  // Todos los puntos, para el resumen. Durante el repaso se filtran a los ya revelados.
+  const markers = useMemo(
+    () => buildCriticalMoments({ pgn: game.pgn, side, analysis }),
+    [game.pgn, side, analysis]
+  );
+  const markerByPly = (ply: number) => markers.find(m => m.ply === ply);
 
   return (
     <Card>
@@ -442,6 +493,9 @@ const GuidedReview = ({ game, analysis, onClose }: GuidedReviewProps) => {
         ) : index >= moments.length ? (
           <Summary
             results={results}
+            evals={analysis.evals}
+            side={side}
+            markers={markers}
             onRestart={() => {
               setResults([]);
               setRound(r => r + 1);
@@ -455,6 +509,10 @@ const GuidedReview = ({ game, analysis, onClose }: GuidedReviewProps) => {
             index={index}
             total={moments.length}
             orientation={orientation}
+            evals={analysis.evals}
+            side={side}
+            previousMarkers={results.flatMap(r => markerByPly(r.moment.ply) ?? [])}
+            currentMarker={markerByPly(moments[index].ply)}
             onNext={result => setResults(prev => [...prev, result])}
           />
         )}

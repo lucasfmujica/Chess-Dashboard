@@ -1,6 +1,7 @@
 import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { XMarkIcon } from '@heroicons/react/24/outline';
+import type { Game } from '../types/chess';
 
 const GameViewer = lazy(() => import('../components/chess/GameViewer'));
 
@@ -11,6 +12,9 @@ export interface GameViewerData {
    * sin él no hay contra qué buscar.
    */
   gameId?: string;
+  /** Origen y ritmo de la partida guardada: deciden si la gráfica marca momentos críticos. */
+  source?: Game['source'];
+  speed?: Game['speed'];
   pgn?: string;
   orientation?: 'white' | 'black';
   white?: string;
@@ -81,6 +85,9 @@ export const GameViewerProvider = ({ children }: { children: ReactNode }) => {
                   white={data.white}
                   black={data.black}
                   result={data.result}
+                  gameId={data.gameId}
+                  source={data.source}
+                  speed={data.speed}
                 />
               </Suspense>
             </div>

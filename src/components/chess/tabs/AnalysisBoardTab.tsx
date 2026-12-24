@@ -260,6 +260,9 @@ const AnalysisBoardTab = () => {
           black={loaded?.black}
           result={loaded?.result}
           orientation={loaded?.orientation}
+          gameId={loaded?.gameId}
+          source={loaded?.source}
+          speed={loaded?.speed}
           showExplorer
           showEngine
           wide

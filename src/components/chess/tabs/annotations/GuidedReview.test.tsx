@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import type { GameAnalysis, MoveAnalysis } from '../../../../engine/analyzeGame';
 import type { Game } from '../../../../types/chess';
 import { ERROR_TYPE_LABELS } from '../../../../utils/errorType';
@@ -21,6 +21,21 @@ vi.mock('react-chessboard', () => ({
     return <div data-testid="board" data-position={options.position} />;
   },
 }));
+
+// recharts tampoco mide en jsdom: tamaño fijo para que dibuje los puntos.
+vi.mock('recharts', async () => {
+  const actual = await vi.importActual<typeof import('recharts')>('recharts');
+  const { cloneElement } = await import('react');
+  return {
+    ...actual,
+    ResponsiveContainer: ({ children }: { children: React.ReactElement<Record<string, unknown>> }) =>
+      cloneElement(children, { width: 600, height: 84 }),
+  };
+});
+
+// El repaso no puede disparar Stockfish: si algo llamara al análisis, este espía lo delata.
+const analysisSpy = vi.hoisted(() => vi.fn());
+vi.mock('../../../../hooks/useGameAnalysis', () => ({ useGameAnalysis: analysisSpy }));
 
 import GuidedReview from './GuidedReview';
 
@@ -268,5 +283,129 @@ describe('GuidedReview', () => {
     expect(screen.getByText('Jugada 1. ¿Qué jugarías?')).toBeInTheDocument();
     expect(screen.getByTestId('board').dataset.position).toContain(' b ');
     expect(board.options.boardOrientation).toBe('black');
+  });
+});
+
+describe('GuidedReview · gráfica anti-spoiler', () => {
+  // Plies propios de Blancas: 1 (100), 3 (300), 5 (200), 7 (250), 9 (150).
+  // Peores 3 → plies 3, 5, 7 (momentos 1 a 3). Los demás errores propios: 1 y 9.
+  const LONG_PGN = '1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7';
+  const longGame = { ...game, pgn: LONG_PGN } as Game;
+  const LONG = {
+    ...analysisWith([
+      mistake(1, 'd2d4', 100),
+      mistake(3, 'd2d4', 300),
+      mistake(5, 'd2d4', 200),
+      mistake(7, 'd2d4', 250),
+      mistake(9, 'd2d4', 150),
+    ]),
+    evals: Array.from({ length: 11 }, () => 0),
+  } as GameAnalysis;
+
+  const renderLong = () => render(<GuidedReview game={longGame} analysis={LONG} onClose={vi.fn()} />);
+  const markerPlies = () =>
+    screen
+      .queryAllByTestId(/^eval-marker-\d+$/)
+      .map(el => Number(el.getAttribute('data-testid')?.replace('eval-marker-', '')))
+      .sort((a, b) => a - b);
+  const hasGraph = () => screen.queryByRole('region', { name: 'Curva de evaluación' }) !== null;
+
+  it('antes de jugar o tocar "No sé, mostrar" no hay gráfica, ni puntos, ni chips', () => {
+    renderLong();
+    expect(hasGraph()).toBe(false);
+    expect(markerPlies()).toEqual([]);
+    expect(screen.queryByRole('group', { name: 'Momentos críticos' })).toBeNull();
+  });
+
+  it('al revelar el primer momento solo se marca ese, no los que faltan ni los otros errores', () => {
+    renderLong();
+    click('No sé, mostrar');
+    expect(hasGraph()).toBe(true);
+    expect(markerPlies()).toEqual([3]);
+    const chips = within(screen.getByRole('group', { name: 'Momentos críticos' })).getAllByRole('button');
+    expect(chips).toHaveLength(1);
+    expect(chips[0]).toHaveAttribute('aria-label', '2.Nf3, Error, peor error 1');
+  });
+
+  it('jugar la mejor jugada también revela la gráfica', () => {
+    renderLong();
+    drop('d2', 'd4');
+    expect(hasGraph()).toBe(true);
+    expect(markerPlies()).toEqual([3]);
+  });
+
+  it('en el momento siguiente la gráfica desaparece hasta revelarlo y suma solo lo ya revelado', () => {
+    renderLong();
+    click('No sé, mostrar');
+    click('Sí, la descarté');
+    click('Siguiente momento');
+
+    expect(screen.getByText('Momento 2 de 3')).toBeInTheDocument();
+    expect(hasGraph()).toBe(false);
+    expect(markerPlies()).toEqual([]);
+
+    click('No sé, mostrar');
+    expect(hasGraph()).toBe(true);
+    expect(markerPlies()).toEqual([3, 5]);
+    // Ni el tercer peor error (ply 7) ni los errores propios menores (1 y 9) aparecen todavía.
+    for (const p of [1, 7, 9]) expect(screen.queryByTestId(`eval-marker-${p}`)).toBeNull();
+  });
+
+  it('la gráfica compacta marca la posición del momento actual', () => {
+    renderLong();
+    click('No sé, mostrar');
+    // El chip del momento actual queda presionado y el texto de abajo lo nombra.
+    expect(screen.getByTestId('eval-marker-caption')).toHaveTextContent('2.Nf3 · Error');
+  });
+
+  it('el resumen muestra todos los puntos críticos y se pueden tocar', () => {
+    renderLong();
+    for (let i = 0; i < 3; i++) {
+      click('No sé, mostrar');
+      click('Sí, la descarté');
+      click(i === 2 ? 'Ver resumen' : 'Siguiente momento');
+    }
+
+    expect(markerPlies()).toEqual([1, 3, 5, 7, 9]);
+    expect(screen.getByTestId('eval-marker-3')).toHaveAttribute('data-marker-kind', 'worst');
+    expect(screen.getByTestId('eval-marker-7')).toHaveAttribute('data-marker-kind', 'worst');
+    expect(screen.getByTestId('eval-marker-1')).toHaveAttribute('data-marker-kind', 'own_error');
+    expect(screen.getByTestId('eval-marker-9')).toHaveAttribute('data-marker-kind', 'own_error');
+    expect(within(screen.getByRole('group', { name: 'Momentos críticos' })).getAllByRole('button')).toHaveLength(5);
+
+    fireEvent.click(screen.getByTestId('eval-marker-9'));
+    expect(screen.getByTestId('eval-marker-caption')).toHaveTextContent('5.O-O · Error');
+  });
+
+  it('el resumen no muestra blunders del rival ni el interruptor', () => {
+    renderLong();
+    for (let i = 0; i < 3; i++) {
+      click('No sé, mostrar');
+      click('Sí, la descarté');
+      click(i === 2 ? 'Ver resumen' : 'Siguiente momento');
+    }
+    expect(screen.queryByLabelText('Mostrar blunders del rival')).toBeNull();
+  });
+
+  it('no dispara análisis nuevo en todo el recorrido', () => {
+    renderLong();
+    for (let i = 0; i < 3; i++) {
+      click('No sé, mostrar');
+      click('Sí, la descarté');
+      click(i === 2 ? 'Ver resumen' : 'Siguiente momento');
+    }
+    expect(analysisSpy).not.toHaveBeenCalled();
+  });
+
+  it('"Volver a repasar" vuelve a ocultar la gráfica', () => {
+    renderLong();
+    for (let i = 0; i < 3; i++) {
+      click('No sé, mostrar');
+      click('Sí, la descarté');
+      click(i === 2 ? 'Ver resumen' : 'Siguiente momento');
+    }
+    click('Volver a repasar');
+    expect(hasGraph()).toBe(false);
+    expect(markerPlies()).toEqual([]);
   });
 });

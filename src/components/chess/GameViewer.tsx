@@ -21,6 +21,9 @@ import { useOpeningName } from '../../utils/openings';
 import { downloadFile } from '../../utils/exportUtils';
 import type { MoveQuality } from '../../engine/analyzeGame';
 import { winPct, formatEval } from '../../utils/evalFormat';
+import { buildCriticalMoments } from '../../utils/criticalMoments';
+import { isLongOrOtbGame } from '../../utils/guidedReview';
+import type { Game } from '../../types/chess';
 import MovesExplorer from './MovesExplorer';
 import EngineLines from './EngineLines';
 import PersonalMoves from './PersonalMoves';
@@ -57,6 +60,14 @@ interface GameViewerProps {
   white?: string;
   black?: string;
   result?: string;
+  /**
+   * Partida guardada de Lucas, con su origen y ritmo. Solo una partida guardada
+   * larga u OTB lleva puntos críticos en la curva: en un PGN pegado no se sabe el
+   * lado de Lucas, y el repaso no existe para blitz/bullet.
+   */
+  gameId?: string;
+  source?: Game['source'];
+  speed?: Game['speed'];
   /** Show the Lichess masters explorer + your own opening tree. */
   showExplorer?: boolean;
   /** Show the live Stockfish engine panel + best-move arrow. */
@@ -152,6 +163,9 @@ const GameViewer = ({
   white,
   black,
   result,
+  gameId,
+  source,
+  speed,
   showExplorer = false,
   showEngine = false,
   wide = false,
@@ -367,6 +381,17 @@ const GameViewer = ({
     });
     return worst;
   }, [analysis, orientation]);
+
+  const [showOpponentBlunders, setShowOpponentBlunders] = useState(false);
+  const criticalEligible = !!gameId && isLongOrOtbGame({ source, speed });
+  const side: 'W' | 'B' = orientation === 'black' ? 'B' : 'W';
+  const markers = useMemo(
+    () =>
+      criticalEligible
+        ? buildCriticalMoments({ pgn, side, analysis, includeOpponentBlunders: showOpponentBlunders })
+        : undefined,
+    [criticalEligible, pgn, side, analysis, showOpponentBlunders]
+  );
 
   const capturePosition: BoardPosition = {
     fen,
@@ -678,7 +703,17 @@ const GameViewer = ({
         )}
 
         {/* Whole-game evaluation curve (mainline only) */}
-        {analysis && !isVariation && <EvalGraph evals={analysis.evals} ply={ply} onSelect={goTo} />}
+        {analysis && !isVariation && (
+          <EvalGraph
+            evals={analysis.evals}
+            ply={ply}
+            onSelect={goTo}
+            markers={markers}
+            side={side}
+            showOpponentBlunders={showOpponentBlunders}
+            onToggleOpponentBlunders={markers ? setShowOpponentBlunders : undefined}
+          />
+        )}
 
         {isVariation && (
           <div className="flex items-center justify-between gap-2 rounded border border-hairline bg-accent/10 px-3 py-2 text-sm">
