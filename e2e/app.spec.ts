@@ -37,6 +37,20 @@ test.describe('Chess Dashboard - Core Functionality', () => {
     await expect(navButton(page, 'Resumen')).toHaveAttribute('aria-current', 'page');
   });
 
+  test('should keep the 3 core items in Principal and put Woodpecker under Más / Archivo', async ({ page }) => {
+    for (const tab of ['Hoy / Gimnasio', 'Partidas largas', 'Progreso 1950']) {
+      await expect(navButton(page, tab)).toBeVisible();
+    }
+    // La tarjeta vive en Hoy; la entrada de navegación, solo dentro de Más / Archivo.
+    await expect(page.getByRole('heading', { name: 'Woodpecker' })).toBeVisible();
+    await expect(navButton(page, 'Woodpecker y Tu set')).toBeHidden();
+
+    await openArchive(page);
+    await navButton(page, 'Woodpecker y Tu set').click();
+    await expect(navButton(page, 'Woodpecker y Tu set')).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByRole('button', { name: 'Armar mi set' })).toBeVisible();
+  });
+
   test('should filter games (OTB, Online, All)', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 720 });
 

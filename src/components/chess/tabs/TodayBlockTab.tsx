@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties } from 'react';
 import {
+  AdjustmentsHorizontalIcon,
   ArrowPathIcon,
   ArrowTrendingUpIcon,
+  BoltIcon,
   CalculatorIcon,
   FlagIcon,
 } from '@heroicons/react/24/outline';
@@ -19,6 +21,7 @@ import PhysicalBoardToggle from '../PhysicalBoardToggle';
 import BlockTimer from '../BlockTimer';
 import BlockSummary from './BlockSummary';
 import BlockExportControls from './BlockExportControls';
+import WoodpeckerCard from './WoodpeckerCard';
 import { useModal } from '../../modals/ModalContext';
 import { useBlunderDrills } from '../../../hooks/useBlunderDrills';
 import { useEndgameDrills } from '../../../hooks/useEndgameDrills';
@@ -45,6 +48,7 @@ import {
   type BlockSummary as BlockSummaryData,
   type DailyBlockItem,
 } from '../../../utils/dailyBlock';
+import { loadActiveSetId, loadWoodpeckerSets, resolveActiveSet } from '../../../utils/woodpecker';
 import type { ConversionItem } from '../../../constants/conversionQueue';
 import type { Game } from '../../../types/chess';
 import type { RecordOptions } from '../../../hooks/useConversionQueue';
@@ -63,7 +67,7 @@ const SIZE_OPTIONS = [15, 16, 17, 18, 19, 20];
 const sanitizeSize = (n: unknown): number =>
   n === LIGHT_SIZE || (typeof n === 'number' && SIZE_OPTIONS.includes(n)) ? n : DEFAULT_SIZE;
 
-const QUESTIONS = '¿Qué amenaza el rival? · ¿Cómo lo gano? · ¿Cómo me va a ganar?';
+export const QUESTIONS = '¿Qué amenaza el rival? · ¿Cómo lo gano? · ¿Cómo me va a ganar?';
 
 const BOARD_GRID =
   'p-4 grid gap-6 sm:p-6 xl:grid-cols-[minmax(0,var(--board-user,var(--board-fit)))_minmax(360px,1fr)]';
@@ -89,11 +93,15 @@ type Resolved = { correct: boolean; seconds: number; ownNext: boolean } | null;
 
 /* ───────────────────────── Táctica ───────────────────────── */
 
-const BlunderExercise = ({
+export const BlunderExercise = ({
   item,
   onResolved,
   onNext,
-}: ExerciseProps<Extract<DailyBlockItem, { kind: 'blunder' }>>) => {
+  allowCalculation = true,
+}: ExerciseProps<Extract<DailyBlockItem, { kind: 'blunder' }>> & {
+  /** Cálculo escribe `training_attempts`; el Woodpecker lo apaga para no tocar la base. */
+  allowCalculation?: boolean;
+}) => {
   const [mode, setMode] = useState<'solve' | 'calculo'>('solve');
   const { drill } = item;
   const orientation: 'white' | 'black' = drill.game.color === 'B' ? 'black' : 'white';
@@ -125,15 +133,17 @@ const BlunderExercise = ({
           <Badge tone="alert">Táctica</Badge>
           <Badge tone="neutral">Juegan las {orientation === 'white' ? 'blancas' : 'negras'}</Badge>
         </div>
-        <SegmentedControl
-          aria-label="Modo de táctica"
-          value={mode}
-          onChange={setMode}
-          options={[
-            { value: 'solve', label: 'Resolver' },
-            { value: 'calculo', label: 'Cálculo' },
-          ]}
-        />
+        {allowCalculation && (
+          <SegmentedControl
+            aria-label="Modo de táctica"
+            value={mode}
+            onChange={setMode}
+            options={[
+              { value: 'solve', label: 'Resolver' },
+              { value: 'calculo', label: 'Cálculo' },
+            ]}
+          />
+        )}
       </div>
     </div>
   );
@@ -141,7 +151,7 @@ const BlunderExercise = ({
 
 /* ───────────────────────── Finales ───────────────────────── */
 
-const EndgameExercise = ({
+export const EndgameExercise = ({
   item,
   onResolved,
 }: Omit<ExerciseProps<Extract<DailyBlockItem, { kind: 'endgame' }>>, 'onNext'>) => {
@@ -281,10 +291,15 @@ interface PhysicalExerciseProps {
   onReveal: () => void;
   onRecord: (result: PhysicalBoardResult) => void;
   onNext: () => void;
+  /**
+   * Con `false` no se pasa `itemId` ni se pregunta por candidatas: esa pregunta
+   * es la que escribe `training_attempts`, y el Woodpecker no toca la base.
+   */
+  trackAttempts?: boolean;
 }
 
 /** El ejercicio en pantalla, sin tablero interactivo: se juega en el tablero físico. */
-const PhysicalExercise = ({
+export const PhysicalExercise = ({
   item,
   games,
   label,
@@ -294,6 +309,7 @@ const PhysicalExercise = ({
   onReveal,
   onRecord,
   onNext,
+  trackAttempts = true,
 }: PhysicalExerciseProps) => {
   const shared = { exerciseLabel: label, nextLabel, timerSlot, onReveal, onRecord, onNext, resetKey: refKey(item) };
   if (item.kind === 'blunder') {
@@ -309,8 +325,10 @@ const PhysicalExercise = ({
         bestMoveUci={drill.bestMoveUci}
         playedSan={drill.playedSan}
         errorTypeLabel={errorTypeLabel(drill.id)}
-        showCandidateQuestion
-        itemId={drill.id}
+        showCandidateQuestion={trackAttempts}
+        // Sin SRS (Woodpecker) tampoco hay confianza que elegir.
+        showConfidencePicker={trackAttempts}
+        itemId={trackAttempts ? drill.id : undefined}
       />
     );
   }
@@ -322,6 +340,7 @@ const PhysicalExercise = ({
         {...shared}
         fen={drill.fen}
         orientation={orientation}
+        showConfidencePicker={trackAttempts}
         endgameReplay={<EndgameContinuationReplay gameId={drill.gameId} fromPly={drill.ply} orientation={orientation} />}
       />
     );
@@ -347,7 +366,13 @@ interface TodayBlockTabProps {
   onNavigate?: (tab: string) => void;
 }
 
-type TrainingModeId = 'drills' | 'drills-endgames' | 'drills-conversion' | 'drills-repetidas';
+type TrainingModeId =
+  | 'drills'
+  | 'drills-endgames'
+  | 'drills-conversion'
+  | 'drills-repetidas'
+  | 'woodpecker'
+  | 'woodpecker-set';
 
 // Los modos vigentes de entrenamiento: misma navegación que los viejos
 // «Accesos rápidos», ahora como grilla con ícono, descripción y contador.
@@ -386,6 +411,20 @@ const TRAINING_MODES: {
     icon: ArrowPathIcon,
     unit: ['posición', 'posiciones'],
   },
+  {
+    id: 'woodpecker',
+    label: 'Woodpecker',
+    description: 'Tu set fijo en ciclos cada vez más rápidos, con el tiempo y el acierto de cada vuelta.',
+    icon: BoltIcon,
+    unit: ['posición', 'posiciones'],
+  },
+  {
+    id: 'woodpecker-set',
+    label: 'Tu set',
+    description: 'Armá un set con tus propios errores: elegí tamaño, origen, fase y tipo de error.',
+    icon: AdjustmentsHorizontalIcon,
+    unit: ['posición', 'posiciones'],
+  },
 ];
 
 // Estimación de pantalla (no entra en ninguna lógica del bloque): ~2,2 min por ejercicio.
@@ -421,6 +460,9 @@ const TodayBlockTab = ({ onNavigate }: TodayBlockTabProps) => {
     };
   }, []);
   const conversionQueue = useConversionQueue(conversionItems);
+
+  // Solo para el contador de la grilla; la tarjeta lee su propio estado.
+  const [woodpeckerSet] = useState(() => resolveActiveSet(loadWoodpeckerSets(), loadActiveSetId()));
 
   const [storedSize, setStoredSize] = useLocalStorage<number>(BLOCK_SIZE_KEY, DEFAULT_SIZE);
   const size = sanitizeSize(storedSize);
@@ -767,6 +809,8 @@ const TodayBlockTab = ({ onNavigate }: TodayBlockTabProps) => {
     'drills-endgames': endgameDrills.loading ? null : endgameDrills.drills.length,
     'drills-conversion': conversionItems.length > 0 ? conversionItems.length : null,
     'drills-repetidas': blunderDrills.loading ? null : repeatedPositions,
+    woodpecker: woodpeckerSet?.items.length ?? null,
+    'woodpecker-set': null,
   };
   return (
     <div className="space-y-6">
@@ -902,6 +946,8 @@ const TodayBlockTab = ({ onNavigate }: TodayBlockTabProps) => {
           {saved && <p className="text-xs text-fg-subtle">Arrancar uno nuevo reemplaza el bloque guardado.</p>}
         </div>
       </Card>
+
+      <WoodpeckerCard onNavigate={tab => onNavigate?.(tab)} />
 
       <section aria-labelledby="training-grid-title" className="space-y-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor , within } from '@testing-library/react';
 import { BLOCK_SESSION_KEY, BLOCK_SIZE_KEY, type BlockSession } from '../../../utils/dailyBlock';
 
 // Los mocks leen estos datos al importarse el componente, antes que el resto
@@ -269,6 +269,66 @@ describe('TodayBlockTab', () => {
     // El «Siguiente» propio de Cálculo (ya registrada la candidata) avanza.
     fireEvent.click(screen.getByText('calc-next'));
     await waitFor(() => expect(screen.getByTestId('block-progress').textContent).not.toBe(before));
+    expect(h.solve).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('TodayBlockTab · Woodpecker', () => {
+  it('muestra la tarjeta «Woodpecker» debajo del bloque, con «Armar mi set» si no hay set', async () => {
+    const onNavigate = vi.fn();
+    render(<TodayBlockTab onNavigate={onNavigate} />);
+
+    expect(screen.getByRole('heading', { name: 'Woodpecker' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Armar mi set' }));
+    expect(onNavigate).toHaveBeenCalledWith('woodpecker-set');
+    // El bloque de hoy sigue donde estaba.
+    expect(await screen.findByRole('button', { name: 'Arrancar bloque de hoy' })).toBeInTheDocument();
+  });
+
+  it('la grilla suma «Woodpecker» y «Tu set» a las cuatro tarjetas de entrenamiento', () => {
+    const onNavigate = vi.fn();
+    render(<TodayBlockTab onNavigate={onNavigate} />);
+
+    const grid = within(screen.getByRole('region', { name: 'Entrenamiento' }));
+    const cards = grid.getAllByRole('button', { name: /(Cálculo|Finales|Conversión|Repetidas|Woodpecker|Tu set)/ });
+    expect(cards).toHaveLength(6);
+
+    fireEvent.click(grid.getByRole('button', { name: /Woodpecker/ }));
+    expect(onNavigate).toHaveBeenLastCalledWith('woodpecker');
+    fireEvent.click(grid.getByRole('button', { name: /^Tu set/ }));
+    expect(onNavigate).toHaveBeenLastCalledWith('woodpecker-set');
+    // Las cuatro de siempre siguen yendo adonde iban.
+    fireEvent.click(grid.getByRole('button', { name: /Repetidas/ }));
+    expect(onNavigate).toHaveBeenLastCalledWith('drills-repetidas');
+  });
+
+  it('con un set activo la grilla cuenta sus posiciones y la tarjeta ofrece seguir el ciclo', () => {
+    window.localStorage.setItem(
+      'chess-dashboard-woodpecker-sets',
+      JSON.stringify([
+        {
+          id: 's1',
+          name: 'Mi set',
+          createdAt: 1,
+          filters: {},
+          items: ['b1', 'b2', 'b3'].map(id => ({ kind: 'blunder', id })),
+          cycles: [],
+        },
+      ])
+    );
+    window.localStorage.setItem('chess-dashboard-woodpecker-active', JSON.stringify('s1'));
+    render(<TodayBlockTab onNavigate={vi.fn()} />);
+
+    expect(screen.getByRole('button', { name: 'Seguir ciclo 1' })).toBeInTheDocument();
+    const grid = within(screen.getByRole('region', { name: 'Entrenamiento' }));
+    expect(grid.getByRole('button', { name: /Woodpecker/ })).toHaveTextContent('3 posiciones');
+  });
+
+  it('el bloque de hoy sigue usando el SRS: «Cálculo» sigue disponible allí', async () => {
+    await start();
+    while (!shownId()?.startsWith('b')) fireEvent.click(screen.getByRole('button', { name: 'Saltar' }));
+    expect(screen.getByRole('tab', { name: 'Cálculo' })).toBeInTheDocument();
+    answer(true);
     expect(h.solve).toHaveBeenCalledTimes(1);
   });
 });
