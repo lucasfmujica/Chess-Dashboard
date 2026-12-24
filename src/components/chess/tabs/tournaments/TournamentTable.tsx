@@ -3,6 +3,7 @@ import { ChevronRightIcon } from '@heroicons/react/24/outline';
 import { PlayIcon } from '@heroicons/react/24/solid';
 import type { Game, TournamentStat } from '../../../../types/chess';
 import { useGameViewer } from '../../../../context/GameViewerContext';
+import { gameToViewerData } from '../../../../utils/gameMapping';
 import { ecoNames } from '../../../../constants/ecoNames';
 import { Card, CardHeader, ResultMark, Table, TBody, TD, TH, THead } from '../../../ui';
 
@@ -111,14 +112,7 @@ const TournamentTable = ({ tournamentStats, ratedGames }: TournamentTableProps) 
                                 <TD align="center">
                                   {g.pgn && (
                                     <button
-                                      onClick={() => openGameViewer({
-                                        pgn: g.pgn,
-                                        orientation: g.color === 'W' ? 'white' : 'black',
-                                        white: g.color === 'W' ? 'Vos' : g.opp,
-                                        black: g.color === 'W' ? g.opp : 'Vos',
-                                        result: g.result,
-                                        title: g.tournament,
-                                      })}
+                                      onClick={() => openGameViewer({ ...gameToViewerData(g), title: g.tournament })}
                                       aria-label={`Repasar la partida contra ${g.opp}`}
                                       title="Repasar partida"
                                       className="inline-flex h-8 w-8 items-center justify-center rounded border border-hairline text-fg-muted transition-colors hover:border-fg-subtle hover:text-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"

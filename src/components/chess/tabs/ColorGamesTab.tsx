@@ -1,6 +1,7 @@
 import { PlayIcon } from '@heroicons/react/24/solid';
 import type { Game, GameStats, PlayerColor } from '../../../types/chess';
 import { useGameViewer } from '../../../context/GameViewerContext';
+import { gameToViewerData } from '../../../utils/gameMapping';
 import { useGameFilters } from '../../../hooks/useGameFilters';
 import GameFiltersBar from '../GameFiltersBar';
 import { Badge, Card, CardHeader, ClockBar, ResultMark, StatCard, Table, TBody, TD, TH, THead, TR } from '../../ui';
@@ -258,13 +259,7 @@ const ColorGamesTab = ({
                 <TD align="center">
                   {game.pgn && (
                     <button
-                      onClick={() => openGameViewer({
-                        pgn: game.pgn,
-                        orientation: color === 'W' ? 'white' : 'black',
-                        white: color === 'W' ? 'Vos' : game.opp,
-                        black: color === 'W' ? game.opp : 'Vos',
-                        title: game.tournament,
-                      })}
+                      onClick={() => openGameViewer({ ...gameToViewerData(game), title: game.tournament })}
                       aria-label={`Repasar la partida contra ${game.opp}`}
                       title="Repasar partida"
                       className="inline-flex h-8 w-8 items-center justify-center rounded border border-hairline text-fg-muted transition-colors hover:border-fg-subtle hover:text-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"

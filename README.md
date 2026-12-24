@@ -50,6 +50,7 @@ The sidebar is grouped into four sections.
 ### Data import
 
 - **Lichess sync** — Pull rated games by username, filtered by time control and count, deduplicated server-side by Lichess game id. A one-click *"ponerse al día"* resumes from the last game you already have.
+- **Chess.com sync** — Pull games by username, deduplicated server-side by Chess.com game id.
 - **PGN import** — Paste PGN from any source; games are matched to you by player name.
 - **Manual entry** — For games with no PGN at all (team rapid, unrecorded events).
 - **Coach homework** — A weekly Vercel cron reads the chess-lesson transcripts from Fathom and uses Claude to extract the assignments. The coaches assign verbally, with no commitment language, so nothing else catches them — this does.
@@ -95,11 +96,14 @@ Then set at least `DATABASE_URL`. Server-only variables (no `VITE_` prefix) neve
 | Variable | Scope | What it does |
 | --- | --- | --- |
 | `DATABASE_URL` | server | Neon connection string. Required. |
-| `API_SECRET` | server | The app password **and** the key that signs the session cookie. You type it once in the login screen (`POST /api/auth`); the server sets an `HttpOnly; Secure; SameSite=Strict` cookie (`chess_session`, 7 days, HMAC-SHA256) that every `/api` route requires. If it is unset the API fails closed: every request is 401. Rotating it logs everyone out. |
+| `LOGIN_EMAIL` | server | The only address that can log in. The login screen sends it a one-time code (8 characters, 10 minutes, valid only in the browser that asked for it). |
+| `RESEND_API_KEY` | server | [Resend](https://resend.com) key that sends that code; "Sending access" is enough. The sender is `onboarding@resend.dev`, which only delivers to the Resend account's own address, so open the account with `LOGIN_EMAIL`. |
+| `API_SECRET` | server | Signs the session cookie and the login code (at least 32 characters). `POST /api/auth` sets an `HttpOnly; Secure; SameSite=Strict` cookie (`chess_session`, 7 days, HMAC-SHA256) that every `/api` route requires. It also still works as a password for scripts (`scripts/chat-eval.mts`), and the login screen asks for it only while `LOGIN_EMAIL` or `RESEND_API_KEY` is missing. If it is unset the API fails closed. Rotating it logs everyone out. |
 | `LICHESS_TOKEN` | server | Lichess OAuth token for the masters opening explorer (any scope; anonymous access is no longer allowed). |
 | `CRON_SECRET` | server | Verifies Vercel's scheduled invocation of `/api/cron` (`Authorization: Bearer`, compared in constant time). `/api/cron` does not use the session cookie. If unset the route answers 401 to everyone. |
 | `FATHOM_API_KEY` | server | Fathom REST key for reading lesson transcripts. |
-| `ANTHROPIC_API_KEY` | server | Used by the homework-extraction call. |
+| `ANTHROPIC_API_KEY` | server | Used by the homework extraction and the diagnostic chat. |
+| `XAI_API_KEY` | server | Used by the diagnostic chat only when `ANTHROPIC_API_KEY` is not set. |
 | `VITE_ENABLE_LICHESS_SYNC` | client | Toggles the Lichess import panel. |
 | `VITE_STORAGE_PREFIX` | client | Namespace for `localStorage` keys. |
 
@@ -222,7 +226,9 @@ scripts/                # DB init, seeds, backfills, engine copy
 
 ## 🔒 Data & privacy
 
-This is a single-user app with no accounts and no per-user authentication. Your games and training data live in your own Neon database; the API key on write endpoints is a deterrent against casual bots, not real access control. Outbound calls go to Lichess (game sync, opening explorer), and — only if you configure the cron — to Fathom and the Anthropic API. Stockfish runs locally in the browser; no position is ever sent anywhere for analysis.
+This is a single-user app. Only `LOGIN_EMAIL` can log in, and every `/api` route requires the session cookie (`/api/cron` requires `CRON_SECRET` instead). Your games and training data live in your own Neon database. The client bundle is public, so nothing private goes in it.
+
+Stockfish runs locally in the browser, so analysing a game sends nothing out. The diagnostic chat is the exception: it sends your question, the position and its measurements to Anthropic, or to xAI when only `XAI_API_KEY` is set. The app also calls Lichess, Chess.com, chess-results.com, FIDE and Resend, and the weekly cron sends lesson transcripts from Fathom to Anthropic. The threat model, what each service receives and the accepted risks are in [`docs/SECURITY.md`](docs/SECURITY.md).
 
 ## 📄 License
 

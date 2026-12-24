@@ -4,6 +4,7 @@ import { Chess } from 'chess.js';
 import { Badge, Card, ClockBar, StatCard } from '../../ui';
 import BoardFrame from '../BoardFrame';
 import { boardSquareStyles } from '../boardTheme';
+import { uniqueArrows } from '../boardArrows';
 import SegmentedControl from '../../ui/SegmentedControl';
 import TrapsView from './diagnostics/TrapsView';
 import FindingActions from './diagnostics/FindingActions';
@@ -113,7 +114,7 @@ const DiagnosticsTab = () => {
     } catch {
       // Una jugada que no parsea no vale romper la vista: se muestra sin flecha.
     }
-    return list;
+    return uniqueArrows(list);
   }, [selected]);
 
   const squareStyles = useMemo(() => {

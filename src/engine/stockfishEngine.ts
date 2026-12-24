@@ -53,6 +53,10 @@ export class StockfishEngine {
   private listeners: ((line: string) => void)[] = [];
   /** Serialises live searches so they don't overlap. */
   private queue: Promise<unknown> = Promise.resolve();
+  /** Número del último pedido de `analyzeLive`: los anteriores ya no importan. */
+  private liveRequest = 0;
+  /** Hay un `go` en vivo sin su `bestmove`: es lo único que hace falta frenar. */
+  private liveSearching = false;
 
   private post(cmd: string): void {
     this.worker?.postMessage(cmd);
@@ -141,15 +145,27 @@ export class StockfishEngine {
   /**
    * Stream a MultiPV search for a position. `onUpdate` fires as lines improve;
    * resolves when the search ends. Calls are serialised so they never overlap.
+   *
+   * Gana el último pedido: uno nuevo frena la búsqueda en curso y saltea los que
+   * quedaron en la cola. Sin eso, recorrer la partida encolaba una búsqueda
+   * completa por jugada y la posición en pantalla esperaba a todas las demás.
    */
   analyzeLive(
     fen: string,
     opts: LiveAnalyzeOptions,
     onUpdate: (lines: EngineLineRaw[]) => void
   ): Promise<void> {
+    const request = ++this.liveRequest;
+    const superseded = () => request !== this.liveRequest;
+    if (this.liveSearching) this.post('stop');
+
     const run = async () => {
+      if (superseded()) return;
       if (!this.ready) await this.init();
       await this.stopAndSync();
+      // Entre acá y el `go` no hay ningún await: un pedido posterior encuentra
+      // `liveSearching` en true y lo frena.
+      if (superseded()) return;
       if (opts.hashMb) this.setOption('Hash', opts.hashMb);
       if (opts.threads) this.setOption('Threads', opts.threads);
       this.setOption('MultiPV', Math.max(1, opts.multipv));
@@ -158,6 +174,8 @@ export class StockfishEngine {
       await new Promise<void>(resolveP => {
         const listener = (line: string) => {
           if (line.startsWith('info') && line.includes('multipv') && line.includes(' pv ')) {
+            // Lo que el motor alcanza a emitir antes de frenar es de otra posición.
+            if (superseded()) return;
             const multipv = parseInt(line.match(/multipv (\d+)/)?.[1] ?? '1', 10);
             const depth = parseInt(line.match(/ depth (\d+)/)?.[1] ?? '0', 10);
             const mate = line.match(/score mate (-?\d+)/);
@@ -173,10 +191,12 @@ export class StockfishEngine {
             onUpdate([...lines.values()].sort((a, b) => a.multipv - b.multipv));
           } else if (line.startsWith('bestmove')) {
             this.listeners = this.listeners.filter(l => l !== listener);
+            this.liveSearching = false;
             resolveP();
           }
         };
         this.listeners.push(listener);
+        this.liveSearching = true;
         this.post('position fen ' + fen);
         this.post(opts.mode === 'movetime' ? `go movetime ${opts.movetimeMs}` : `go depth ${opts.depth}`);
       });
@@ -195,6 +215,7 @@ export class StockfishEngine {
     this.worker?.terminate();
     this.worker = null;
     this.ready = false;
+    this.liveSearching = false;
     this.listeners = [];
   }
 }

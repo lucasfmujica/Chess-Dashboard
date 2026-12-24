@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Chessboard } from 'react-chessboard';
 import { boardSquareStyles } from '../boardTheme';
+import { uniqueArrows } from '../boardArrows';
 import BoardFrame from '../BoardFrame';
 import { Chess } from 'chess.js';
 import { ArrowPathIcon } from '@heroicons/react/24/outline';
@@ -327,7 +328,7 @@ const BlunderDrillsTab = ({ initialDrillId = null, onConsumeInitialDrill }: Blun
       const played = uciSquares(playedUci);
       list.push({ startSquare: played.from, endSquare: played.to, color: 'rgb(var(--loss) / 0.7)' });
     }
-    return list;
+    return uniqueArrows(list);
   }, [current, showAnswer, playedUci]);
 
   return (

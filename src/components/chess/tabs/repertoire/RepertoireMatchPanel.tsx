@@ -19,7 +19,7 @@ interface LineStats {
   games: number;
   score: number;
   /** Mean ply at which games left this line — low means it isn't holding up. */
-  avgExitPly: number;
+  avgExitMove: number;
 }
 
 const RepertoireMatchPanel = () => {
@@ -73,7 +73,8 @@ const RepertoireMatchPanel = () => {
             line,
             games: v.games,
             score: v.score,
-            avgExitPly: v.games ? Math.round((v.exitSum / v.games) * 10) / 10 : 0,
+            // `bookExitPly` cuenta medias jugadas; acá se muestra en jugadas.
+            avgExitMove: v.games ? Math.round((v.exitSum / v.games / 2) * 10) / 10 : 0,
           },
         ];
       })
@@ -120,7 +121,7 @@ const RepertoireMatchPanel = () => {
                     {s.score}/{s.games}
                   </TD>
                   <TD align="right" muted className="whitespace-nowrap font-mono">
-                    jugada {s.avgExitPly}
+                    jugada {s.avgExitMove}
                   </TD>
                 </TR>
               ))}
