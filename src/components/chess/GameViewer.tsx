@@ -727,7 +727,12 @@ const GameViewer = ({
         {/* You vs Masters — give Masters more room when you barely have any
             games of your own from this position, instead of a half-empty box. */}
         {showExplorer && (
-          <div className={`grid grid-cols-1 gap-3 ${personalMoves.length > 1 ? 'md:grid-cols-2' : 'md:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]'}`}>
+          <div
+            className={`grid grid-cols-1 gap-3 ${
+              // En la ventana de partida la columna es angosta: van uno abajo del otro.
+              !wide ? '' : personalMoves.length > 1 ? 'md:grid-cols-2' : 'md:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]'
+            }`}
+          >
             <PersonalMoves
               moves={personalMoves}
               playedMove={playedMove}
