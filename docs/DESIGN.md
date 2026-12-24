@@ -77,11 +77,11 @@ Clases: `text-h1` (28 px, una por pantalla, la pone `PageHeader`), `text-h2` (20
 
 ## Tablero
 
-- **Constante entre Día y Noche.** Si el tablero cambiara con el tema habría que volver a leerlo. Dos paletas: **Torneo** (`#EFEAD8` / `#7B9A74`, por defecto) y **Pizarra** (`#ECEEE9` / `#8B9AA8`). La elección se guarda en `chess-dashboard-board-palette`.
-- **Piezas Merida**, las de los libros impresos.
+- **Constante entre Día y Noche.** Si el tablero cambiara con el tema habría que volver a leerlo. Tres paletas: **Torneo** (`#EFEAD8` / `#7B9A74`, por defecto), **Pizarra** (`#ECEEE9` / `#8B9AA8`) y **Azul** (`#EAE9D2` / `#4B7399`, los colores del Dark Blue de Chess.com). La elección se guarda en `chess-dashboard-board-palette`.
+- **Piezas:** **Merida**, las de los libros impresos (por defecto), o **Cristal**, translúcidas. La elección se guarda en `chess-dashboard-piece-set`. Los SVG de Cristal salen de `scripts/build-glass-pieces.mjs`: no se editan a mano.
 - Un tablero nuevo usa `boardSquareStyles` y va adentro de `BoardFrame`.
 - **Tamaño:** lo decide la columna, no el tablero. La pantalla declara `--board-fit: calc(100dvh - Npx)` y la grilla usa `minmax(0, var(--board-user, var(--board-fit)))`. `N` es el alto de lo que tiene que quedar a la vista. `--board-user` es el tamaño que Lucas arrastró, y vale para todos los tableros.
-- La casilla elegida y los destinos usan `--board-highlight`.
+- La casilla elegida y los destinos usan `--board-highlight`. Azul lo cambia a celeste y, adentro de `.board-frame`, fija los tonos de flechas y marcos (`--win`, `--loss`, `--accent`, `--draw`, `--fg-muted`), porque los del tema se pierden sobre el azul.
 - En escritorio, tablero a la izquierda y panel a la derecha; en el teléfono, tablero arriba.
 
 ## Texto
@@ -94,6 +94,6 @@ Medidos el 24/12/2026. No bloquean, pero no hay que copiarlos:
 
 - Los tokens `eval-*` están definidos y ningún componente los usa: `GameViewer` pinta `??` y `?` con `loss` y `?!` con `cat-2`. Si se adoptan, `eval-mistake` en Día no llega a 4,5:1 sobre `surface-2` (4,31) ni sobre `sidebar` (4,40).
 - `clock-*` y `text-display` tampoco tienen uso en componentes.
-- Las coordenadas del tablero (a-h, 1-8) dan 2,6:1 en Torneo.
+- Las coordenadas del tablero (a-h, 1-8) dan 2,6:1 en Torneo y 4,1:1 en Azul.
 - `prefers-reduced-motion` solo frena la animación de carga, no las demás de `src/styles/animations.css`.
 - axe corre solo en la pantalla de inicio (`e2e/accessibility.spec.ts`), no en las demás ni en Noche.
