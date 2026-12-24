@@ -3,6 +3,7 @@ import { Chessboard } from 'react-chessboard';
 import { Chess, type Square } from 'chess.js';
 import BoardFrame from '../../BoardFrame';
 import { boardSquareStyles } from '../../boardTheme';
+import { uniqueArrows } from '../../boardArrows';
 import { Badge, Button, Card, CardHeader } from '../../../ui';
 import { gameLabel } from '../../../../utils/gameMapping';
 import { ERROR_TYPE_LABELS } from '../../../../utils/errorType';
@@ -112,7 +113,7 @@ const MomentStep = ({ moment, index, total, orientation, onNext }: MomentStepPro
         color: 'rgb(var(--loss) / 0.7)',
       });
     }
-    return list;
+    return uniqueArrows(list);
   }, [revealed, moment]);
 
   const squareStyles: Record<string, React.CSSProperties> = {};

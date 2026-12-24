@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Chessboard } from 'react-chessboard';
 import { boardSquareStyles } from './boardTheme';
+import { uniqueArrows } from './boardArrows';
 import BoardFrame from './BoardFrame';
 import { Chess } from 'chess.js';
 import type { Square } from 'chess.js';
@@ -11,7 +12,7 @@ import {
   ChevronDoubleRightIcon,
   ArrowsUpDownIcon,
 } from '@heroicons/react/24/solid';
-import { ArrowDownTrayIcon } from '@heroicons/react/24/outline';
+import { ArrowDownTrayIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { useGameReplay } from '../../hooks/useGameReplay';
 import { useGameAnalysis } from '../../hooks/useGameAnalysis';
 import { useEngineSettings } from '../../hooks/useEngineSettings';
@@ -21,6 +22,7 @@ import { useOpeningName } from '../../utils/openings';
 import { downloadFile } from '../../utils/exportUtils';
 import type { MoveQuality } from '../../engine/analyzeGame';
 import { winPct, formatEval } from '../../utils/evalFormat';
+import { moveCounter } from '../../utils/moveCounter';
 import MovesExplorer from './MovesExplorer';
 import EngineLines from './EngineLines';
 import PersonalMoves from './PersonalMoves';
@@ -161,9 +163,18 @@ const GameViewer = ({
   const replay = useGameReplay(pgn);
   const {
     fen, fens, sans, ply, totalPlies, isValid, error,
-    goTo, next, prev, first, last, playMove, reset, isVariation, variationStart, comments,
+    goTo, next, prev, first, last, playMove, reset, main, goToMain,
+    variations, activeVariation, goToVariation, removeVariation, isVariation, variationStart, comments,
   } = replay;
-  const { analysis, analyzing, progress, error: analysisError, analyze, cancel } = useGameAnalysis(pgn, fens);
+  const hasGame = main.sans.length > 0;
+  /** On a move that isn't in the game. */
+  const offGame = hasGame && isVariation;
+  const { analysis, analyzing, progress, error: analysisError, analyze, cancel } = useGameAnalysis(
+    pgn,
+    // Always the whole game: the result is saved under its PGN, so analysing the
+    // line on the board would overwrite the game's accuracy with the variation's.
+    main.fens
+  );
   const explorable = showExplorer || showEngine;
 
   const playUci = (uci: string): boolean =>
@@ -310,8 +321,11 @@ const GameViewer = ({
   }, [ply]);
 
   const rows: { num: number; white?: string; black?: string }[] = [];
-  for (let i = 0; i < sans.length; i += 2) {
-    rows.push({ num: i / 2 + 1, white: sans[i], black: sans[i + 1] });
+  // The sheet always shows the loaded game; a line you try hangs below the move
+  // it leaves from. Without a game (free exploration) the line is the sheet.
+  const sheet = hasGame ? main.sans : sans;
+  for (let i = 0; i < sheet.length; i += 2) {
+    rows.push({ num: i / 2 + 1, white: sheet[i], black: sheet[i + 1] });
   }
 
   // UCI of the move actually played from the current position (for the arrow + highlight).
@@ -334,7 +348,7 @@ const GameViewer = ({
    * That fallback matters: the batch cache is seeded at startup, so a game
    * analysed before already offers a best move with the live engine off.
    */
-  const batchMove = isVariation ? undefined : analysis?.moves[ply];
+  const batchMove = offGame ? undefined : analysis?.moves[ply];
   const liveBestSan = showEngine && engineOn ? engineState.lines[0]?.sans[0] : undefined;
   const batchBestSan = useMemo(() => {
     const uci = batchMove?.bestMoveUci;
@@ -376,8 +390,8 @@ const GameViewer = ({
     playedQuality: batchMove?.quality,
     cpLoss: batchMove?.cpLoss,
     worstPly,
-    goTo,
-    isVariation,
+    goTo: goToMain,
+    isVariation: offGame,
   };
 
   // Board arrows: engine best (green) + your move (muted).
@@ -393,14 +407,14 @@ const GameViewer = ({
     marks?.arrows?.forEach(a =>
       list.push({ startSquare: a.from, endSquare: a.to, color: a.color })
     );
-    return list;
+    return uniqueArrows(list);
   }, [engineState.lines, showEngine, engineOn, playedUci, marks]);
 
   // Eval bar — prefer the live engine (reflects the exact position you're on,
   // including variations); fall back to the full-game batch analysis, which
   // only covers mainline positions.
   const liveEvalCp = showEngine && engineOn ? engineState.lines[0]?.evalCp : undefined;
-  const batchEvalAvailable = !!analysis && (!isVariation || ply <= variationStart) && analysis.evals[ply] !== undefined;
+  const batchEvalAvailable = !!analysis && !offGame && analysis.evals[ply] !== undefined;
   const evalAvailable = liveEvalCp !== undefined || batchEvalAvailable;
   const currentEval = liveEvalCp !== undefined ? liveEvalCp : batchEvalAvailable ? analysis!.evals[ply] : 0;
   const whiteFraction = evalAvailable ? winPct(currentEval) / 100 : 0.5;
@@ -413,24 +427,20 @@ const GameViewer = ({
   /** One move cell on the score sheet. */
   const moveCell = (san: string | undefined, plyNum: number) => {
     if (!san) return <span className="border-b border-l border-hairline" aria-hidden="true" />;
-    const isVar = isVariation && plyNum - 1 >= variationStart;
-    const q = isVar ? undefined : analysis?.moves[plyNum - 1]?.quality;
+    const q = analysis?.moves[plyNum - 1]?.quality;
     const meta = q ? QUALITY_META[q] : undefined;
-    const active = ply === plyNum;
+    const active = ply === plyNum && !offGame;
     const tone = active
       ? 'bg-carbon text-fg'
       : q === 'blunder'
         ? 'bg-carbon-pink text-fg'
-        : isVar
-          ? 'italic text-fg-muted hover:bg-app'
-          : 'text-fg hover:bg-app';
+        : 'text-fg hover:bg-app';
     return (
       <button
         data-active={active}
         aria-current={active ? 'true' : undefined}
-        onClick={() => goTo(plyNum)}
+        onClick={() => (hasGame ? goToMain(plyNum) : goTo(plyNum))}
         className={`border-b border-l border-hairline px-3 py-1 text-left font-serif text-base leading-6 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${tone}`}
-        title={isVar ? 'Jugada de una variante' : undefined}
       >
         {san}
         {meta && <span className={`ml-0.5 font-sans font-semibold ${meta.cls}`}>{meta.sym}</span>}
@@ -448,6 +458,53 @@ const GameViewer = ({
         {text}
       </p>
     ) : null;
+
+  /** A line you tried, below the row of the move it replaces. */
+  const variationRow = (index: number) => {
+    const { start, sans: line } = variations[index];
+    return (
+      <div
+        key={`variation-${index}`}
+        role="group"
+        aria-label={`Variante ${index + 1}`}
+        className="col-span-3 flex items-start gap-2 border-b border-hairline bg-accent/10 py-1.5 pl-[52px] pr-2"
+      >
+        <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5 gap-y-1 font-serif text-[15px] italic">
+          {line.slice(start).map((san, i) => {
+            const plyNum = start + i + 1;
+            const active = activeVariation === index && ply === plyNum;
+            const number = plyNum % 2 === 1 ? `${(plyNum + 1) / 2}. ` : i === 0 ? `${plyNum / 2}… ` : '';
+            return (
+              <button
+                key={plyNum}
+                data-active={active}
+                aria-current={active ? 'true' : undefined}
+                onClick={() => goToVariation(index, plyNum)}
+                title="Jugada de una variante"
+                className={`rounded-sm px-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent ${
+                  active ? 'bg-carbon text-fg' : 'text-fg-muted hover:bg-app hover:text-fg'
+                }`}
+              >
+                {number}
+                {san}
+              </button>
+            );
+          })}
+        </div>
+        <button
+          onClick={() => removeVariation(index)}
+          aria-label={`Quitar la variante ${index + 1}`}
+          title="Quitar la variante"
+          className="shrink-0 rounded-sm p-1 text-fg-subtle hover:bg-app hover:text-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+        >
+          <XMarkIcon className="h-4 w-4" />
+        </button>
+      </div>
+    );
+  };
+  /** Past the end of the game there is no row to hang from: it goes after the last. */
+  const variationsAfterRow = (num: number) =>
+    variations.map((v, i) => (Math.min(Math.floor(v.start / 2) + 1, rows.length) === num ? variationRow(i) : null));
 
   const whiteName = white;
   const blackName = black;
@@ -589,7 +646,8 @@ const GameViewer = ({
             <ChevronLeftIcon className="w-4 h-4" />
           </ControlButton>
           <span className="min-w-[64px] text-center font-mono text-sm tabular-nums text-fg-muted">
-            {ply} / {totalPlies}
+            {/* En una variante el total de la partida no aplica. */}
+            {offGame ? moveCounter(ply) : moveCounter(ply, totalPlies)}
           </span>
           <ControlButton onClick={next} disabled={ply >= totalPlies} label="Jugada siguiente">
             <ChevronRightIcon className="w-4 h-4" />
@@ -678,12 +736,12 @@ const GameViewer = ({
         )}
 
         {/* Whole-game evaluation curve (mainline only) */}
-        {analysis && !isVariation && <EvalGraph evals={analysis.evals} ply={ply} onSelect={goTo} />}
+        {analysis && <EvalGraph evals={analysis.evals} ply={offGame ? variationStart : ply} onSelect={goToMain} />}
 
         {isVariation && (
           <div className="flex items-center justify-between gap-2 rounded border border-hairline bg-accent/10 px-3 py-2 text-sm">
             <span className="text-accent">Estás explorando una variante.</span>
-            <Button variant="ghost" size="sm" onClick={reset}>Volver a la partida</Button>
+            <Button variant="ghost" size="sm" onClick={reset}>{hasGame ? 'Volver a la partida' : 'Volver al inicio'}</Button>
           </div>
         )}
 
@@ -700,7 +758,7 @@ const GameViewer = ({
             <header className="flex items-baseline justify-between gap-3 border-b border-hairline-strong px-4 py-3">
               <h3 className="font-serif text-xl font-semibold text-fg">Planilla</h3>
               <span className="font-mono text-xs tabular-nums text-fg-subtle">
-                {totalPlies ? `jugada ${Math.ceil(Math.max(ply, 1) / 2)} de ${Math.ceil(totalPlies / 2)}` : 'sin jugadas'}
+                {`jugada ${Math.ceil(Math.max(offGame ? variationStart : ply, 1) / 2)} de ${Math.ceil(sheet.length / 2)}`}
               </span>
             </header>
             <div ref={moveListRef} className="grid max-h-[320px] grid-cols-[40px_1fr_1fr] overflow-auto">
@@ -717,6 +775,7 @@ const GameViewer = ({
                     {moveCell(row.black, blackPly)}
                     {noteRow(comments[whitePly], `note-${whitePly}`)}
                     {noteRow(comments[blackPly], `note-${blackPly}`)}
+                    {variationsAfterRow(row.num)}
                   </Fragment>
                 );
               })}

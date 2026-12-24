@@ -218,7 +218,7 @@ const DiagnosticsPanel = ({ position, gameId, onMarks }: DiagnosticsPanelProps) 
   // defecto para que la explicación no quede sepultada bajo una pared de cifras.
   const [showLines, setShowLines] = useState(false);
 
-  const atDecisionPoint = (d: PositionDiagnostic) => position.ply === d.ply - 1;
+  const atDecisionPoint = (d: PositionDiagnostic) => !position.isVariation && position.ply === d.ply - 1;
   const current = diagnostics.find(atDecisionPoint);
 
   // Pintar el tablero cuando el usuario llega a una posición diagnosticada, y
