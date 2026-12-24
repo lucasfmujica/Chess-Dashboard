@@ -95,7 +95,9 @@ Then set at least `DATABASE_URL`. Server-only variables (no `VITE_` prefix) neve
 | Variable | Scope | What it does |
 | --- | --- | --- |
 | `DATABASE_URL` | server | Neon connection string. Required. |
-| `API_SECRET` | server | The app password **and** the key that signs the session cookie. You type it once in the login screen (`POST /api/auth`); the server sets an `HttpOnly; Secure; SameSite=Strict` cookie (`chess_session`, 7 days, HMAC-SHA256) that every `/api` route requires. If it is unset the API fails closed: every request is 401. Rotating it logs everyone out. |
+| `LOGIN_EMAIL` | server | The only address that can log in. The login screen sends it a one-time code (8 characters, 10 minutes, valid only in the browser that asked for it). |
+| `RESEND_API_KEY` | server | [Resend](https://resend.com) key that sends that code; "Sending access" is enough. The sender is `onboarding@resend.dev`, which only delivers to the Resend account's own address, so open the account with `LOGIN_EMAIL`. |
+| `API_SECRET` | server | Signs the session cookie and the login code (at least 32 characters). `POST /api/auth` sets an `HttpOnly; Secure; SameSite=Strict` cookie (`chess_session`, 7 days, HMAC-SHA256) that every `/api` route requires. It also still works as a password for scripts (`scripts/chat-eval.mts`), and the login screen asks for it only while `LOGIN_EMAIL` or `RESEND_API_KEY` is missing. If it is unset the API fails closed. Rotating it logs everyone out. |
 | `LICHESS_TOKEN` | server | Lichess OAuth token for the masters opening explorer (any scope; anonymous access is no longer allowed). |
 | `CRON_SECRET` | server | Verifies Vercel's scheduled invocation of `/api/cron` (`Authorization: Bearer`, compared in constant time). `/api/cron` does not use the session cookie. If unset the route answers 401 to everyone. |
 | `FATHOM_API_KEY` | server | Fathom REST key for reading lesson transcripts. |

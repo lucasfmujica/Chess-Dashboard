@@ -1,16 +1,57 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { checkAuth, login } from '../api/client';
+import { checkAuth, login, requestLoginCode } from '../api/client';
+import Button from './ui/Button';
 import { LogoMark } from './brand/Logo';
 import blackKing from '../assets/pieces/merida/bK.svg';
 
 type Status = 'checking' | 'out' | 'in';
+/** `password` only appears when the server has no email login configured. */
+type Step = 'email' | 'code' | 'password';
+
+const STEPS: Record<
+  Step,
+  { hint: string; label: string; type: string; autoComplete: string; submit: string; busy: string; wrong: string }
+> = {
+  email: {
+    hint: 'Es un cuaderno privado. Escribí tu mail y te mandamos un código para abrirlo.',
+    label: 'Mail',
+    type: 'email',
+    autoComplete: 'email',
+    submit: 'Mandame el código',
+    busy: 'Enviando…',
+    wrong: '',
+  },
+  code: {
+    hint: 'Si ese es el mail habilitado, ya te llega un código. Vence en 10 minutos.',
+    label: 'Código',
+    type: 'text',
+    autoComplete: 'one-time-code',
+    submit: 'Entrar',
+    busy: 'Entrando…',
+    wrong: 'Código incorrecto o vencido.',
+  },
+  password: {
+    hint: 'El acceso por mail todavía no está configurado. Escribí la contraseña.',
+    label: 'Contraseña',
+    type: 'password',
+    autoComplete: 'current-password',
+    submit: 'Entrar',
+    busy: 'Entrando…',
+    wrong: 'Contraseña incorrecta.',
+  },
+};
+
+const LIMITED = 'Demasiados intentos. Esperá 15 minutos y probá de nuevo.';
 
 /** Holds the app back until the browser has a valid session cookie. */
 export default function LoginGate({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<Status>('checking');
-  const [password, setPassword] = useState('');
+  const [step, setStep] = useState<Step>('email');
+  const [value, setValue] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  const copy = STEPS[step];
 
   useEffect(() => {
     let cancelled = false;
@@ -22,19 +63,35 @@ export default function LoginGate({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  const goTo = (next: Step) => {
+    setStep(next);
+    setValue('');
+    setError(null);
+  };
+
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
     setError(null);
     try {
-      if (await login(password)) {
+      if (step === 'email') {
+        const result = await requestLoginCode(value);
+        if (result === 'sent') goTo('code');
+        else if (result === 'unconfigured') goTo('password');
+        else setError(LIMITED);
+        return;
+      }
+      const result = await login(step === 'code' ? { code: value } : { password: value });
+      if (result === 'ok') {
         // Reload so every provider mounts fresh and fetches with the new cookie.
         window.location.reload();
         return;
       }
-      setError('Contraseña incorrecta.');
+      setError(result === 'limited' ? LIMITED : copy.wrong);
     } catch {
-      setError('No se pudo iniciar sesión. Probá de nuevo.');
+      setError(
+        step === 'email' ? 'No se pudo mandar el código. Probá de nuevo.' : 'No se pudo iniciar sesión. Probá de nuevo.'
+      );
     } finally {
       setSubmitting(false);
     }
@@ -68,17 +125,19 @@ export default function LoginGate({ children }: { children: ReactNode }) {
           aria-label="Iniciar sesión"
         >
           <h1 className="font-serif text-2xl font-semibold">Entrar</h1>
-          <p className="mt-1 text-sm text-fg-muted">Es un cuaderno privado. Escribí la contraseña para abrirlo.</p>
-          <label htmlFor="password" className="text-label mt-6 block !text-fg-muted">
-            Contraseña
+          <p className="mt-1 text-sm text-fg-muted">{copy.hint}</p>
+          <label htmlFor="login-field" className="text-label mt-6 block !text-fg-muted">
+            {copy.label}
           </label>
           <input
-            id="password"
-            type="password"
+            // Remounted per step so the new field takes focus.
+            key={step}
+            id="login-field"
+            type={copy.type}
             autoFocus
-            autoComplete="current-password"
-            value={password}
-            onChange={e => setPassword(e.target.value)}
+            autoComplete={copy.autoComplete}
+            value={value}
+            onChange={e => setValue(e.target.value)}
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? 'login-error' : undefined}
             className="mt-2 h-11 w-full rounded border border-hairline bg-app px-3 font-mono text-base text-fg outline-none transition-colors focus:border-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
@@ -90,11 +149,16 @@ export default function LoginGate({ children }: { children: ReactNode }) {
           )}
           <button
             type="submit"
-            disabled={submitting || password.length === 0}
+            disabled={submitting || value.trim().length === 0}
             className="mt-6 inline-flex h-11 w-full items-center justify-center rounded border border-accent bg-accent text-sm font-medium text-accent-fg transition-colors hover:bg-accent-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-45"
           >
-            {submitting ? 'Entrando…' : 'Entrar'}
+            {submitting ? copy.busy : copy.submit}
           </button>
+          {step === 'code' && (
+            <Button variant="ghost" className="mt-3 w-full" type="button" onClick={() => goTo('email')}>
+              Pedir otro código
+            </Button>
+          )}
         </form>
       </div>
     </main>

@@ -61,17 +61,32 @@ export const checkAuth = async (): Promise<boolean> => {
   }
 };
 
-/** Exchanges the password for a session cookie. Returns false on a wrong password. */
-export const login = async (password: string): Promise<boolean> => {
-  const res = await fetch('/api/auth', {
+const postAuth = (body: { email: string } | { code: string } | { password: string }) =>
+  fetch('/api/auth', {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ password }),
+    body: JSON.stringify(body),
   });
-  if (res.status === 401) return false;
+
+export type LoginResult = 'ok' | 'wrong' | 'limited';
+
+/** Exchanges a one-time code or the password for a session cookie. */
+export const login = async (credential: { code: string } | { password: string }): Promise<LoginResult> => {
+  const res = await postAuth(credential);
+  if (res.status === 401) return 'wrong';
+  if (res.status === 429) return 'limited';
   if (!res.ok) throw new Error(`POST /auth failed: ${res.status}`);
-  return true;
+  return 'ok';
+};
+
+/** Asks for a login code by email. `unconfigured` means the server only takes the password. */
+export const requestLoginCode = async (email: string): Promise<'sent' | 'limited' | 'unconfigured'> => {
+  const res = await postAuth({ email });
+  if (res.status === 503) return 'unconfigured';
+  if (res.status === 429) return 'limited';
+  if (!res.ok) throw new Error(`POST /auth failed: ${res.status}`);
+  return 'sent';
 };
 
 export const logout = async (): Promise<void> => {
