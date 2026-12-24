@@ -32,13 +32,13 @@ const DRAWN = {
       'M12.4 40.8h25.2a2.4 2.4 0 0 1 0 4.8H12.4a2.4 2.4 0 0 1 0-4.8z',
     ],
   },
-  // Almenas, fuste y zócalo de dos escalones.
+  // Almenas anchas, fuste recto y zócalo de dos escalones; las uniones van curvas.
   R: {
     body: [
-      'M13.6 8h4.8v2.8h4V8h5.2v2.8h4V8h4.8v7.6l-2.8 3H16.4l-2.8-3z',
-      'M16.4 18.6h17.2l1.2 19.2H15.2z',
-      'M13.2 37.8h23.6l1.8 3.6H11.4z',
-      'M9.8 41.4h30.4v4.2H9.8z',
+      'M10.8 9h6.6l.6 3.2h3.4l1.2-3.2h4.8l1.2 3.2H32l.6-3.2h6.6v7.4l-4 4c-6.8-.8-13.6-.8-20.4 0l-4-4z',
+      'M14.8 20.4c6.8-.8 13.6-.8 20.4 0l.5 15.2c-7.1-.9-14.3-.9-21.4 0z',
+      'M14.3 35.6c7.1-.9 14.3-.9 21.4 0 1.1.2 1.6.9 1.8 1.9l.6 2.9c-8.7-1.1-17.5-1.1-26.2 0l.6-2.9c.2-1 .7-1.7 1.8-1.9z',
+      'M11.9 40.4c8.7-1.1 17.5-1.1 26.2 0l3.6.6v4.6H8.3V41z',
     ],
   },
   // Bolita, mitra ancha, cuello acampanado y pie en cinta; la cruz va en tinta.
