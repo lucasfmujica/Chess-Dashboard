@@ -32,8 +32,9 @@
                 } catch (e) {}
                 // Paleta de tablero: «torneo» es el default (sin atributo).
                 try {
-                    if (localStorage.getItem('chess-dashboard-board-palette') === 'pizarra') {
-                        document.documentElement.dataset.boardPalette = 'pizarra';
+                    var p = localStorage.getItem('chess-dashboard-board-palette');
+                    if (p === 'pizarra' || p === 'azul') {
+                        document.documentElement.dataset.boardPalette = p;
                     }
                 } catch (e) {}
             })();

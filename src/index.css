@@ -78,12 +78,14 @@
 
     /* Tablero «Torneo» (por defecto): idéntico en Día y Noche, porque un
        tablero que cambia con la app es un tablero que hay que volver a leer.
-       «Pizarra» es opcional: ver [data-board-palette] más abajo. */
+       «Pizarra» y «Azul» son opcionales: ver [data-board-palette] más abajo. */
     --board-light: 239 234 216;   /* #EFEAD8 */
     --board-dark: 123 154 116;    /* #7B9A74 */
     --board-highlight: 216 199 106; /* #D8C76A */
     --board-slate-light: 236 238 233; /* #ECEEE9 */
     --board-slate-dark: 139 154 168;  /* #8B9AA8 */
+    --board-blue-light: 234 233 210;  /* #EAE9D2 */
+    --board-blue-dark: 75 115 153;    /* #4B7399 */
 
     --shadow-card: 0 1px 2px rgb(26 25 22 / 0.04), 0 4px 12px rgb(26 25 22 / 0.03);
     --shadow-pop: 0 8px 24px rgb(26 25 22 / 0.08);
@@ -159,12 +161,29 @@
     color-scheme: dark;
   }
 
-  /* Paleta de tablero opcional. Pisa los dos temas (misma especificidad que
-     .dark y va después), así el tablero sigue constante entre Día y Noche. */
+  /* Paletas de tablero opcionales. Pisan los dos temas (misma especificidad que
+     .dark y van después), así el tablero sigue constante entre Día y Noche. */
   :root[data-board-palette='pizarra'],
   :root.dark[data-board-palette='pizarra'] {
     --board-light: var(--board-slate-light);
     --board-dark: var(--board-slate-dark);
+  }
+  :root[data-board-palette='azul'],
+  :root.dark[data-board-palette='azul'] {
+    --board-light: var(--board-blue-light);
+    --board-dark: var(--board-blue-dark);
+    --board-highlight: 235 186 44; /* #EBBA2C: el dorado de Torneo se apaga sobre el azul */
+  }
+  /* Flechas y marcos de casilla. Con los tokens del tema, el rojo y el verde de
+     Día se oscurecen sobre el azul, y los grises de Noche se pierden sobre el
+     marfil. Alcanza solo a lo dibujado en el tablero, no a los botones. */
+  :root[data-board-palette='azul'] .board-frame svg,
+  :root[data-board-palette='azul'] .board-frame [data-square] {
+    --accent: 50 190 114;
+    --win: 50 190 114;
+    --loss: 236 70 50;
+    --draw: 38 40 46;
+    --fg-muted: 38 40 46;
   }
 
   body {

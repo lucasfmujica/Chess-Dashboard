@@ -10,6 +10,7 @@ interface BoardPaletteToggleProps {
 const OPTIONS: { id: BoardPalette; label: string; light: string; dark: string }[] = [
   { id: 'torneo', label: 'Torneo', light: '#EFEAD8', dark: '#7B9A74' },
   { id: 'pizarra', label: 'Pizarra', light: '#ECEEE9', dark: '#8B9AA8' },
+  { id: 'azul', label: 'Azul', light: '#EAE9D2', dark: '#4B7399' },
 ];
 
 /** Mini tablero 2x2 con las dos casillas de la paleta. */
@@ -25,7 +26,7 @@ const Swatch = ({ light, dark }: { light: string; dark: string }) => (
   </span>
 );
 
-/** Selector de paleta del tablero: Torneo (default) o Pizarra. */
+/** Selector de paleta del tablero: Torneo (default), Pizarra o Azul. */
 const BoardPaletteToggle = ({ compact = false }: BoardPaletteToggleProps) => {
   const [palette, setPalette] = useBoardPalette();
   return (
