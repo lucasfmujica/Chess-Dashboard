@@ -13,8 +13,8 @@ const OUT = new URL('cristal/', PIECES);
 const INK = '#0d0f11';
 
 const GLASS = {
-  w: { top: '#ffffff', topA: 0.86, bottom: '#e4eaee', bottomA: 0.52, shade: '#14202c', shadeA: 0.5, light: '#ffffff', lightA: 0.85 },
-  b: { top: '#4b5054', topA: 0.86, bottom: '#15191d', bottomA: 0.8, shade: '#000000', shadeA: 0.75, light: '#ffffff', lightA: 0.4 },
+  w: { top: '#ffffff', topA: 0.86, bottom: '#e4eaee', bottomA: 0.52, shade: '#14202c', shadeA: 0.4, light: '#ffffff', lightA: 0.85 },
+  b: { top: '#4b5054', topA: 0.86, bottom: '#15191d', bottomA: 0.8, shade: '#000000', shadeA: 0.6, light: '#ffffff', lightA: 0.4 },
 };
 
 const ball = (x, y, r) => `M${x} ${y - r}a${r} ${r} 0 1 1 0 ${2 * r}a${r} ${r} 0 1 1 0-${2 * r}z`;
@@ -41,26 +41,28 @@ const DRAWN = {
       'M9.8 41.4h30.4v4.2H9.8z',
     ],
   },
-  // Bolita, mitra, cuello y pie en cinta; la cruz va calada en tinta.
+  // Bolita, mitra ancha, cuello acampanado y pie en cinta; la cruz va en tinta.
   B: {
     body: [
-      ball(25, 7.6, 3),
-      'M25 10.6c5.6 3.6 9.8 8 9.8 13.2 0 3.6-1.8 6.2-4.4 8H19.6c-2.6-1.8-4.4-4.4-4.4-8 0-5.2 4.2-9.6 9.8-13.2z',
-      'M19.6 31.8h10.8l3 5.8c-5 1.8-11.8 1.8-16.8 0z',
-      'M25 43c1 2 3.8 2.8 7.6 2.6 3-.2 5.8-.4 9 .8l2-3.8c-2.6-1.2-5.8-1.6-10-1.4-3.6.2-6.4-.2-7.6-2.2h-2c-1.2 2-4 2.4-7.6 2.2-4.2-.2-7.4.2-10 1.4l2 3.8c3.2-1.2 6-1 9-.8 3.8.2 6.6-.6 7.6-2.6z',
+      ball(25, 6.6, 3.4),
+      'M23 9.4c1.3.8 2.7.8 4 0C30.4 12.4 36.6 16.4 36.6 23.2c0 3.4-2.2 6-5.6 7.8-4-1.3-8-1.3-12 0-3.4-1.8-5.6-4.4-5.6-7.8C13.4 16.4 19.6 12.4 23 9.4z',
+      'M19 31c4-1.3 8-1.3 12 0 .9 2.4 2.4 4.4 4.6 6.2-6.4 3-14.8 3-21.2 0 2.2-1.8 3.7-3.8 4.6-6.2z',
+      'M22 39.3c2 .2 4 .2 6 0 .8 1.4 2.8 1.6 5 1.4 4.2-.4 8.8-1.4 13.4 1.4l-3.4 4.6c-3.6-1.6-7-1-10.6-.7-3.6.3-6-.4-7.4-2.4-1.4 2-3.8 2.7-7.4 2.4-3.6-.3-7-.9-10.6.7l-3.4-4.6c4.6-2.8 9.2-1.8 13.4-1.4 2.2.2 4.2 0 5-1.4z',
     ],
-    lines: ['M23.6 18h2.8v3.7h3.7v2.8h-3.7v3.7h-2.8v-3.7h-3.7v-2.8h3.7z', 'M19.6 34.4c3.4 1 7.4 1 10.8 0'],
+    lines: ['M23.8 17.2h2.4v3.5h3.5v2.4h-3.5v3.5h-2.4v-3.5h-3.5v-2.4h3.5z', 'M18.4 35.6c4.4 1.4 8.8 1.4 13.2 0'],
   },
-  // Tres puntas con bolita y banda curva.
+  // Tres puntas finas, el fondo de la corona asomando entre ellas y banda curva.
   Q: {
     body: [
-      ball(7.6, 12.8, 2.8),
-      ball(25, 8.4, 2.8),
-      ball(42.4, 12.8, 2.8),
-      'M8.8 15.4c2.6 6 5.4 9 8.6 9 3.6 0 5.6-4.8 6.7-13.2h1.8c1.1 8.4 3.1 13.2 6.7 13.2 3.2 0 6-3 8.6-9l-4.4 18.4c-7.6-2.4-16-2.4-23.6 0z',
-      'M13.2 33.8c7.6-2.4 16-2.4 23.6 0 .1 3.8.7 7 2 9.8-8.4 2.8-19.2 2.8-27.6 0 1.3-2.8 1.9-6 2-9.8z',
+      ball(7.2, 11.6, 3),
+      ball(25, 7.4, 3),
+      ball(42.8, 11.6, 3),
+      'M8.2 14.4C10 20.6 13 25 16.8 25c4 0 6.4-6.4 7.5-14.6h1.4C26.8 18.6 29.2 25 33.2 25c3.8 0 6.8-4.4 8.6-10.6-.2 6.6-1.4 13.6-4 20.2-8-2.8-17.6-2.8-25.6 0-2.6-6.6-3.8-13.6-4-20.2z',
+      'M10.9 20.8C14.4 18.9 18.4 18.1 22.65 18.15 21.3 22.3 19.4 25 16.8 25c-2.3 0-4.3-1.6-5.9-4.2z',
+      'M39.1 20.8C35.6 18.9 31.6 18.1 27.35 18.15 28.7 22.3 30.6 25 33.2 25c2.3 0 4.3-1.6 5.9-4.2z',
+      'M12.2 34.6c8-2.8 17.6-2.8 25.6 0-.4 2.6.4 5.4 2 8.2-9 3.4-20.6 3.4-29.6 0 1.6-2.8 2.4-5.6 2-8.2z',
     ],
-    lines: ['M17.6 37.4c4.8-1.2 10-1.2 14.8 0', 'M17.8 41.2c4.6.8 9.8.8 14.4 0'],
+    lines: ['M17.4 37.6c4.8-1.3 10.4-1.3 15.2 0', 'M17.8 41.4c4.6 1 9.8 1 14.4 0'],
   },
   // Dos lóbulos, el centro con bolita en vez de cruz, y banda curva.
   K: {
@@ -102,7 +104,7 @@ for (const [piece, { body, lines = [] }] of Object.entries(DRAWN)) {
   writeBoth(
     piece,
     body.join(''),
-    `<path d="${body.concat(lines).join('')}" fill="none" stroke="${INK}" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/>`
+    `<path d="${body.concat(lines).join('')}" fill="none" stroke="${INK}" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>`
   );
 }
 
@@ -114,7 +116,7 @@ if (paths.length !== 2) throw new Error(`wN.svg: esperaba borde e interior, hay 
 writeBoth(
   'N',
   paths[1],
-  `<mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="50" height="50"><path fill="#fff" d="M0 0h50v50H0z"/><use href="#i" fill="#000" stroke="#000" stroke-width=".4"/></mask>` +
+  `<mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="50" height="50"><path fill="#fff" d="M0 0h50v50H0z"/><use href="#i" fill="#000" stroke="#000" stroke-width=".6"/></mask>` +
     `<path fill="${INK}" mask="url(#m)" d="${paths[0]}"/>`,
-  ' stroke="url(#g)" stroke-width=".4"'
+  ' stroke="url(#g)" stroke-width=".6"'
 );
