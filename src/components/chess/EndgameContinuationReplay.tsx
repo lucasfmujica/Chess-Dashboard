@@ -6,6 +6,7 @@ import BoardFrame from './BoardFrame';
 import { ChevronLeftIcon, ChevronRightIcon } from '@heroicons/react/24/solid';
 import { useGames } from '../../context/GamesContext';
 import { parsePgn } from '../../hooks/useGameReplay';
+import { moveCounter } from '../../utils/moveCounter';
 import { getCachedAnalysis } from '../../hooks/useGameAnalysis';
 import type { MoveQuality } from '../../engine/analyzeGame';
 
@@ -68,7 +69,7 @@ const EndgameContinuationReplay = ({ gameId, fromPly, orientation }: EndgameCont
           <ChevronLeftIcon className="w-4 h-4" />
         </button>
         <span className="min-w-[90px] text-center font-mono text-sm text-fg-muted tabular-nums">
-          {offset} / {totalSteps}
+          {moveCounter(ply, sans.length)}
         </span>
         <button
           onClick={() => setOffset(o => Math.min(totalSteps, o + 1))}

@@ -218,7 +218,7 @@ const DiagnosticsPanel = ({ position, gameId, onMarks }: DiagnosticsPanelProps) 
   // defecto para que la explicación no quede sepultada bajo una pared de cifras.
   const [showLines, setShowLines] = useState(false);
 
-  const atDecisionPoint = (d: PositionDiagnostic) => position.ply === d.ply - 1;
+  const atDecisionPoint = (d: PositionDiagnostic) => !position.isVariation && position.ply === d.ply - 1;
   const current = diagnostics.find(atDecisionPoint);
 
   // Pintar el tablero cuando el usuario llega a una posición diagnosticada, y
@@ -257,7 +257,7 @@ const DiagnosticsPanel = ({ position, gameId, onMarks }: DiagnosticsPanelProps) 
     return (
       <section className="rounded border border-hairline bg-surface p-4" aria-label="Preguntar sobre esta posición">
         <p className="text-label mb-1">Preguntar sobre esta posición</p>
-        <PositionChat key={position.ply} fen={position.fen} />
+        <PositionChat key={position.fen} fen={position.fen} />
       </section>
     );
   }
@@ -431,7 +431,7 @@ const DiagnosticsPanel = ({ position, gameId, onMarks }: DiagnosticsPanelProps) 
           no tiene por qué depender de que el pipeline la haya marcado. Cuando hay
           diagnóstico se le pasa como contexto; cuando no, el modelo igual puede
           contestar, porque su fuente es el motor del navegador y no lo que sabe. */}
-      <PositionChat key={position.ply} fen={position.fen} diagnostic={current} />
+      <PositionChat key={position.fen} fen={position.fen} diagnostic={current} />
     </section>
   );
 };

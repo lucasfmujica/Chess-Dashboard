@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Chess } from 'chess.js';
 import { extractPgnComments } from '../utils/pgnComments';
 
@@ -27,27 +27,50 @@ export interface GameReplay {
   last: () => void;
   /** Play a move from the current position, extending/branching the line. */
   playMove: (move: MoveInput) => boolean;
-  /** Restore the originally-loaded game. */
+  /** Back to the loaded game, at the move the variation branches from. */
   reset: () => void;
-  /** True when the current line diverges from the loaded game. */
+  /** The loaded game, whole, whatever line is on the board. */
+  main: { fens: string[]; sans: string[] };
+  /** Go to a ply of the loaded game. The variations stay. */
+  goToMain: (ply: number) => void;
+  /** Lines tried on the board, in the order they were first played. */
+  variations: Variation[];
+  /** Index of the variation on the board; null on the game itself. */
+  activeVariation: number | null;
+  goToVariation: (index: number, ply: number) => void;
+  removeVariation: (index: number) => void;
+  /** True when the board is on a variation, past the move it branches from. */
   isVariation: boolean;
-  /** First ply index where the line diverges from the loaded game. */
+  /** First ply index where the line on the board diverges from the loaded game. */
   variationStart: number;
   /**
-   * PGN comments of the current line, indexed like `fens`: index 0 is the
+   * PGN comments of the loaded game, indexed like `main.fens`: index 0 is the
    * comment before the first move, index i the comment after ply i. `null`
-   * where there is none (machine annotations like [%clk] are dropped), and
-   * for plies of a line the user branched off into.
+   * where there is none (machine annotations like [%clk] are dropped).
    */
   comments: (string | null)[];
 }
 
-interface ReplayState {
+export interface Variation {
+  /** Plies shared with the loaded game before branching off. */
+  start: number;
+  /** The whole line from move one, not only the plies that differ. */
+  sans: string[];
+}
+
+interface Line {
   fens: string[];
   sans: string[];
-  ply: number;
-  error: string | null;
 }
+
+interface ReplayState {
+  ply: number;
+  /** Index into `variations`, or null when following the loaded game. */
+  active: number | null;
+  variations: Line[];
+}
+
+const AT_START: ReplayState = { ply: 0, active: null, variations: [] };
 
 export interface ParsedReplay {
   fens: string[];
@@ -106,29 +129,49 @@ export const parsePgn = (pgn?: string): ParsedReplay => {
   }
 };
 
+/** How many plies two lines have in common from the start. */
+const sharedPlies = (a: string[], b: string[]): number => {
+  let n = 0;
+  while (n < a.length && n < b.length && a[n] === b[n]) n++;
+  return n;
+};
+
+const clamp = (ply: number, line: Line): number => Math.max(0, Math.min(line.sans.length, ply));
+
 /**
  * Parse a PGN/movetext string and expose step-through replay state plus the
- * ability to branch off into your own line (navigable analysis tree).
+ * ability to try other moves.
+ *
+ * The loaded game is never altered: a move that isn't in it opens a variation
+ * beside it. With no game loaded, the board holds a single free line.
  */
 export const useGameReplay = (pgn?: string): GameReplay => {
-  const parsed = useMemo(() => parsePgn(pgn), [pgn]);
+  const game = useMemo(() => parsePgn(pgn), [pgn]);
   const originalComments = useMemo(() => extractPgnComments(pgn), [pgn]);
-  const originalRef = useRef(parsed);
-  const [state, setState] = useState<ReplayState>(() => ({ ...parsed, ply: 0 }));
+  const [state, setState] = useState<ReplayState>(AT_START);
 
   // Reset to the loaded game whenever it changes.
-  useEffect(() => {
-    originalRef.current = parsed;
-    setState({ ...parsed, ply: 0 });
-  }, [parsed]);
+  useEffect(() => setState(AT_START), [game]);
 
-  const { fens, sans, ply, error } = state;
-  const totalPlies = sans.length;
+  const { ply, active, variations } = state;
+  const line: Line = (active === null ? undefined : variations[active]) ?? game;
+  const { fens, sans } = line;
+  const hasGame = game.sans.length > 0;
 
+  /**
+   * Move along the line on the board. At or before the branching point a
+   * variation and the game are the same position, so it goes back to the game:
+   * otherwise "next" from there would never reach the game's own move.
+   */
   const setPly = useCallback(
     (fn: (p: number, len: number) => number) =>
-      setState(s => ({ ...s, ply: Math.max(0, Math.min(s.sans.length, fn(s.ply, s.sans.length))) })),
-    []
+      setState(s => {
+        const current = s.active === null ? game : s.variations[s.active];
+        const target = clamp(fn(s.ply, current.sans.length), current);
+        const backOnGame = game.sans.length > 0 && target <= sharedPlies(current.sans, game.sans);
+        return { ...s, ply: target, active: backOnGame ? null : s.active };
+      }),
+    [game]
   );
 
   const goTo = useCallback((p: number) => setPly(() => p), [setPly]);
@@ -140,7 +183,8 @@ export const useGameReplay = (pgn?: string): GameReplay => {
   const playMove = useCallback((move: MoveInput): boolean => {
     let ok = false;
     setState(s => {
-      const chess = new Chess(s.fens[s.ply]);
+      const current = s.active === null ? game : s.variations[s.active];
+      const chess = new Chess(current.fens[s.ply]);
       let res = null;
       try {
         res = chess.move(move);
@@ -149,37 +193,69 @@ export const useGameReplay = (pgn?: string): GameReplay => {
       }
       if (!res) return s;
       ok = true;
+      const at = s.ply + 1;
       // Following the existing next move: just advance.
-      if (s.sans[s.ply] === res.san) return { ...s, ply: s.ply + 1 };
-      // Otherwise branch: truncate at the current ply and append the new move.
-      return {
-        fens: [...s.fens.slice(0, s.ply + 1), chess.fen()],
-        sans: [...s.sans.slice(0, s.ply), res.san],
-        ply: s.ply + 1,
-        error: null,
+      if (current.sans[s.ply] === res.san) return { ...s, ply: at };
+
+      const played: Line = {
+        fens: [...current.fens.slice(0, at), chess.fen()],
+        sans: [...current.sans.slice(0, s.ply), res.san],
       };
+      // A variation already tried from here: reopen it instead of repeating it.
+      const known = s.variations.findIndex(v => sharedPlies(v.sans, played.sans) === played.sans.length);
+      if (known !== -1) return { ...s, ply: at, active: known };
+      if (s.active === null) {
+        return { ply: at, active: s.variations.length, variations: [...s.variations, played] };
+      }
+      // Inside a variation, another move replaces what followed it.
+      return { ...s, ply: at, variations: s.variations.map((v, i) => (i === s.active ? played : v)) };
     });
     return ok;
-  }, []);
+  }, [game]);
 
-  const reset = useCallback(() => setState({ ...originalRef.current, ply: 0 }), []);
+  const goToMain = useCallback(
+    (p: number) => setState(s => ({ ...s, active: null, ply: clamp(p, game) })),
+    [game]
+  );
 
-  // Where the current line first diverges from the loaded game.
-  const original = originalRef.current.sans;
-  let variationStart = 0;
-  while (
-    variationStart < sans.length &&
-    variationStart < original.length &&
-    sans[variationStart] === original[variationStart]
-  ) {
-    variationStart++;
-  }
-  const isVariation = !(sans.length === original.length && variationStart === sans.length);
+  const goToVariation = useCallback(
+    (index: number, p: number) =>
+      setState(s => (s.variations[index] ? { ...s, active: index, ply: clamp(p, s.variations[index]) } : s)),
+    []
+  );
 
-  // Comments belong to the loaded game: keep them only up to where the line diverges.
+  const removeVariation = useCallback(
+    (index: number) =>
+      setState(s => {
+        const removed = s.variations[index];
+        if (!removed) return s;
+        const rest = s.variations.filter((_v, i) => i !== index);
+        if (s.active === index) {
+          return { variations: rest, active: null, ply: sharedPlies(removed.sans, game.sans) };
+        }
+        return { ...s, variations: rest, active: s.active !== null && s.active > index ? s.active - 1 : s.active };
+      }),
+    [game]
+  );
+
+  const reset = useCallback(
+    () =>
+      setState(s => {
+        // With no game there is nothing to go back to but an empty board.
+        if (game.sans.length === 0) return AT_START;
+        const current = s.active === null ? undefined : s.variations[s.active];
+        return current ? { ...s, active: null, ply: sharedPlies(current.sans, game.sans) } : s;
+      }),
+    [game]
+  );
+
   const comments = useMemo(
-    () => fens.map((_f, i) => (i <= variationStart ? originalComments[i] ?? null : null)),
-    [fens, variationStart, originalComments]
+    () => game.fens.map((_f, i) => originalComments[i] ?? null),
+    [game, originalComments]
+  );
+  const variationList = useMemo(
+    () => (hasGame ? variations.map(v => ({ start: sharedPlies(v.sans, game.sans), sans: v.sans })) : []),
+    [variations, game, hasGame]
   );
 
   return {
@@ -187,9 +263,9 @@ export const useGameReplay = (pgn?: string): GameReplay => {
     sans,
     ply,
     fen: fens[ply] ?? fens[fens.length - 1] ?? STARTING_FEN,
-    totalPlies,
-    isValid: totalPlies > 0,
-    error,
+    totalPlies: sans.length,
+    isValid: sans.length > 0,
+    error: game.error,
     goTo,
     next,
     prev,
@@ -197,8 +273,14 @@ export const useGameReplay = (pgn?: string): GameReplay => {
     last,
     playMove,
     reset,
-    isVariation,
-    variationStart,
+    main: game,
+    goToMain,
+    variations: variationList,
+    activeVariation: active,
+    goToVariation,
+    removeVariation,
+    isVariation: active !== null,
+    variationStart: sharedPlies(sans, game.sans),
     comments,
   };
 };
