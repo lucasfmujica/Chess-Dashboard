@@ -23,6 +23,9 @@ export interface LocalEngineState {
   analyzing: boolean;
 }
 
+const IDLE: LocalEngineState = { lines: [], depth: 0, analyzing: false };
+const THINKING: LocalEngineState = { lines: [], depth: 0, analyzing: true };
+
 const whiteToMove = (fen: string): boolean => fen.split(' ')[1] !== 'b';
 
 const sansFromPv = (fen: string, pvUci: string[], max = 6): string[] => {
@@ -79,7 +82,9 @@ export const useLocalEngine = (
 ): LocalEngineState => {
   const engineRef = useRef<StockfishEngine | null>(null);
   const genRef = useRef(0);
-  const [state, setState] = useState<LocalEngineState>({ lines: [], depth: 0, analyzing: false });
+  // El resultado guarda de qué posición es. Líneas, flecha y evaluación salen de
+  // acá, y al cambiar de jugada nunca pueden mostrar las de otra.
+  const [result, setResult] = useState<{ fen: string; state: LocalEngineState }>({ fen, state: IDLE });
 
   const { mode, depth, movetimeMs, hashMb, multipv, threads } = settings;
 
@@ -88,30 +93,28 @@ export const useLocalEngine = (
       genRef.current++;
       engineRef.current?.terminate();
       engineRef.current = null;
-      setState({ lines: [], depth: 0, analyzing: false });
+      setResult({ fen, state: IDLE });
       return;
     }
 
     const gen = ++genRef.current;
     const engine = (engineRef.current ??= new StockfishEngine());
-    setState(s => ({ ...s, analyzing: true }));
+    // Misma posición con otros ajustes: las líneas siguen valiendo mientras recalcula.
+    setResult(r => ({ fen, state: r.fen === fen ? { ...r.state, analyzing: true } : THINKING }));
+    const finish = () => {
+      if (gen === genRef.current) setResult(r => ({ ...r, state: { ...r.state, analyzing: false } }));
+    };
 
     engine
       .analyzeLive(fen, { multipv, mode, depth, movetimeMs, hashMb, threads }, rawLines => {
         if (gen !== genRef.current) return;
         const lines = rawLines.map(r => toLine(r, fen));
-        setState({
-          lines,
-          depth: Math.max(0, ...lines.map(l => l.depth)),
-          analyzing: true,
+        setResult({
+          fen,
+          state: { lines, depth: Math.max(0, ...lines.map(l => l.depth)), analyzing: true },
         });
       })
-      .then(() => {
-        if (gen === genRef.current) setState(s => ({ ...s, analyzing: false }));
-      })
-      .catch(() => {
-        if (gen === genRef.current) setState(s => ({ ...s, analyzing: false }));
-      });
+      .then(finish, finish);
   }, [fen, enabled, mode, depth, movetimeMs, hashMb, multipv, threads]);
 
   // Free the engine on unmount.
@@ -121,5 +124,7 @@ export const useLocalEngine = (
     engineRef.current = null;
   }, []);
 
-  return state;
+  if (!enabled) return IDLE;
+  // El render que trae la posición nueva ocurre antes que el efecto que la analiza.
+  return result.fen === fen ? result.state : THINKING;
 };
