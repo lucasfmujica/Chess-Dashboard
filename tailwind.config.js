@@ -13,16 +13,32 @@ export default {
         mono: ['"IBM Plex Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
       },
       borderRadius: {
-        // Planilla is paper: nearly square. Only the clock panels are rounder.
-        sm: '2px',
-        DEFAULT: '4px',
-        md: '4px',
-        lg: '4px',
-        xl: '6px',
-        '2xl': '8px',
-        '3xl': '8px',
+        // Cuaderno editorial: radios serenos de 6 / 10 / 14 px.
+        sm: '6px',
+        DEFAULT: '10px',
+        md: '10px',
+        lg: '14px',
+        xl: '14px',
+        '2xl': '14px',
+        '3xl': '14px',
+      },
+      boxShadow: {
+        card: 'var(--shadow-card)',
+        pop: 'var(--shadow-pop)',
       },
       colors: {
+        sidebar: 'rgb(var(--sidebar) / <alpha-value>)',
+        brass: {
+          DEFAULT: 'rgb(var(--brass) / <alpha-value>)',
+          tint: 'rgb(var(--brass-tint) / <alpha-value>)',
+        },
+        eval: {
+          brilliant: 'rgb(var(--eval-brilliant) / <alpha-value>)',
+          best: 'rgb(var(--eval-best) / <alpha-value>)',
+          inaccuracy: 'rgb(var(--eval-inaccuracy) / <alpha-value>)',
+          mistake: 'rgb(var(--eval-mistake) / <alpha-value>)',
+          blunder: 'rgb(var(--eval-blunder) / <alpha-value>)',
+        },
         // Semantic, theme-aware tokens (see src/index.css for values).
         app: 'rgb(var(--bg) / <alpha-value>)',
         surface: {
@@ -43,6 +59,7 @@ export default {
           strong: 'rgb(var(--accent-strong) / <alpha-value>)',
           fg: 'rgb(var(--accent-fg) / <alpha-value>)',
           soft: 'rgb(var(--accent-soft) / <alpha-value>)',
+          tint: 'rgb(var(--accent-tint) / <alpha-value>)',
         },
         carbon: {
           DEFAULT: 'rgb(var(--carbon) / <alpha-value>)',

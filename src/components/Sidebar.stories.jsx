@@ -1,6 +1,13 @@
 import React from 'react';
-import { Squares2X2Icon, ArrowTrendingUpIcon, TrophyIcon, BeakerIcon } from '@heroicons/react/24/outline';
+import {
+  RocketLaunchIcon,
+  DocumentTextIcon,
+  ArrowTrendingUpIcon,
+  Squares2X2Icon,
+  CpuChipIcon,
+} from '@heroicons/react/24/outline';
 import Sidebar from './Sidebar';
+import { ThemeProvider } from '../context/ThemeContext';
 
 export default {
   title: 'Components/Sidebar',
@@ -8,18 +15,44 @@ export default {
   parameters: {
     layout: 'fullscreen',
   },
+  // El pie de la barra (Día / Noche / Sistema) usa el contexto de tema.
+  decorators: [
+    Story => (
+      <ThemeProvider>
+        <Story />
+      </ThemeProvider>
+    ),
+  ],
   tags: ['autodocs'],
 };
 
 const mockPlayerInfo = {
-  current_elo: 1750,
+  current_elo: 1878,
+  elo_change_last_tournament: -2,
+  last_tournament: 'IRT Carnaval',
 };
 
-const mockNavigationTabs = [
-  { id: 'overview', label: 'Overview', icon: Squares2X2Icon },
-  { id: 'rating', label: 'ELO Progress', icon: ArrowTrendingUpIcon },
-  { id: 'tournaments', label: 'Tournaments', icon: TrophyIcon },
-  { id: 'analytics', label: 'Analytics', icon: BeakerIcon },
+// Los tres núcleos fijos de «Principal».
+const mockNavigationSections = [
+  {
+    section: 'Principal',
+    items: [
+      { id: 'hoy', label: 'Hoy / Gimnasio', icon: RocketLaunchIcon },
+      { id: 'annotations', label: 'Partidas largas', icon: DocumentTextIcon },
+      { id: 'rating', label: 'Progreso 1950', icon: ArrowTrendingUpIcon },
+    ],
+  },
+];
+
+// Lo que cuelga de «Más / Archivo».
+const mockArchiveSections = [
+  {
+    section: 'Jugar y revisar',
+    items: [
+      { id: 'overview', label: 'Resumen', icon: Squares2X2Icon },
+      { id: 'analysis-board', label: 'Tablero de análisis', icon: CpuChipIcon },
+    ],
+  },
 ];
 
 const mockFilteredGames = [
@@ -38,9 +71,16 @@ Default.args = {
   setIsSidebarCollapsed: () => {},
   playerInfo: mockPlayerInfo,
   filteredGames: mockFilteredGames,
-  navigationTabs: mockNavigationTabs,
-  activeTab: 'overview',
+  navigationSections: mockNavigationSections,
+  archiveSections: mockArchiveSections,
+  activeTab: 'hoy',
   setActiveTab: () => {},
+};
+
+export const ArchiveOpen = Template.bind({});
+ArchiveOpen.args = {
+  ...Default.args,
+  activeTab: 'overview',
 };
 
 export const Collapsed = Template.bind({});
@@ -58,5 +98,5 @@ MobileOpen.args = {
 export const WithManyGames = Template.bind({});
 WithManyGames.args = {
   ...Default.args,
-  filteredGames: Array.from({ length: 50 }, (_, i) => ({ id: i, result: 'W' })),
+  filteredGames: Array.from({ length: 88 }, (_, i) => ({ id: i, result: 'W' })),
 };

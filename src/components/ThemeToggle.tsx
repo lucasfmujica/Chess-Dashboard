@@ -1,4 +1,5 @@
 import { SunIcon, MoonIcon, ComputerDesktopIcon } from '@heroicons/react/24/outline';
+import type { ComponentType } from 'react';
 import { useTheme } from '../context/ThemeContext';
 import type { ThemeMode } from '../context/ThemeContext';
 
@@ -7,30 +8,43 @@ interface ThemeToggleProps {
   compact?: boolean;
 }
 
-const LABELS: Record<ThemeMode, string> = {
-  light: 'Día',
-  dark: 'Noche',
-  system: 'Sistema',
-};
+const OPTIONS: { mode: ThemeMode; label: string; icon: ComponentType<{ className?: string }> }[] = [
+  { mode: 'light', label: 'Día', icon: SunIcon },
+  { mode: 'dark', label: 'Noche', icon: MoonIcon },
+  { mode: 'system', label: 'Sistema', icon: ComputerDesktopIcon },
+];
 
 /**
- * Cycles light -> dark -> system. Shows the icon for the current mode.
+ * Día / Noche / Sistema como tres botones con `aria-pressed`. Vive en el pie
+ * de la barra lateral; con la barra colapsada se apilan solo los íconos.
  */
 const ThemeToggle = ({ compact = false }: ThemeToggleProps) => {
-  const { mode, cycle } = useTheme();
-
-  const Icon = mode === 'light' ? SunIcon : mode === 'dark' ? MoonIcon : ComputerDesktopIcon;
+  const { mode, setMode } = useTheme();
 
   return (
-    <button
-      onClick={cycle}
-      className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded text-sm font-medium text-fg-muted border border-hairline hover:border-fg-subtle hover:text-fg transition-colors"
-      aria-label={`Tema: ${LABELS[mode]}. Click para cambiar.`}
-      title={`Tema: ${LABELS[mode]}`}
-    >
-      <Icon className="w-5 h-5" aria-hidden="true" />
-      {!compact && <span>{LABELS[mode]}</span>}
-    </button>
+    <div role="group" aria-label="Tema" className={`flex gap-1 ${compact ? 'flex-col' : ''}`}>
+      {OPTIONS.map(o => {
+        const active = mode === o.mode;
+        return (
+          <button
+            key={o.mode}
+            type="button"
+            onClick={() => setMode(o.mode)}
+            aria-pressed={active}
+            aria-label={`Tema ${o.label}`}
+            title={`Tema: ${o.label}`}
+            className={`flex flex-1 items-center justify-center gap-1.5 rounded border px-2 py-1.5 text-xs font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+              active
+                ? 'border-accent/40 bg-accent-tint text-accent'
+                : 'border-hairline text-fg-muted hover:border-hairline-strong hover:text-fg'
+            }`}
+          >
+            <o.icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+            {!compact && <span>{o.label}</span>}
+          </button>
+        );
+      })}
+    </div>
   );
 };
 

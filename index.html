@@ -5,8 +5,8 @@
         <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
         <link rel="icon" href="/favicon.ico" sizes="any" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <meta name="theme-color" content="#f1f2ec" media="(prefers-color-scheme: light)" />
-        <meta name="theme-color" content="#121417" media="(prefers-color-scheme: dark)" />
+        <meta name="theme-color" content="#F7F5F0" media="(prefers-color-scheme: light)" />
+        <meta name="theme-color" content="#151412" media="(prefers-color-scheme: dark)" />
         <meta name="description" content="Jaque+: partidas, repertorio y progreso de Lucas." />
         <meta property="og:type" content="website" />
         <meta property="og:site_name" content="Jaque+" />
@@ -29,6 +29,12 @@
                     var m = localStorage.getItem('chess-dashboard-theme') || 'system';
                     var dark = m === 'dark' || (m === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
                     document.documentElement.classList.toggle('dark', dark);
+                } catch (e) {}
+                // Paleta de tablero: «torneo» es el default (sin atributo).
+                try {
+                    if (localStorage.getItem('chess-dashboard-board-palette') === 'pizarra') {
+                        document.documentElement.dataset.boardPalette = 'pizarra';
+                    }
                 } catch (e) {}
             })();
         </script>

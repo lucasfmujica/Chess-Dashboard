@@ -38,41 +38,56 @@
    ============================================================ */
 @layer base {
   :root {
-    --bg: 241 242 236;          /* paper  — app background            */
-    --surface: 251 251 248;     /* sheet  — cards, tables, sidebar    */
-    --surface-2: 232 234 226;   /* sheet-2 — inset, table header      */
-    --fg: 22 27 46;             /* ink                                */
-    --fg-muted: 82 90 106;      /* ink-muted (≥5.9:1 on all papers)   */
-    --fg-subtle: 95 101 116;    /* ink-subtle (≥4.8:1 on every paper)  */
-    --border: 210 213 202;      /* rule — 1px hairlines               */
-    --border-strong: 22 27 46;  /* rule-strong — header rules         */
-    --accent: 35 56 181;        /* pen — the player's ink             */
-    --accent-strong: 27 44 148;
-    --accent-fg: 255 255 255;   /* on-pen                             */
-    --accent-soft: 35 56 181;   /* used at low alpha for selection    */
-    --carbon: 241 229 163;      /* yellow scoresheet copy: today/now  */
-    --carbon-pink: 240 210 210; /* pink copy: blunder / overdue       */
-    --win: 29 106 68;
-    --draw: 95 100 112;
-    --loss: 178 50 30;
+    /* Cuaderno editorial, Día: papel marfil cálido + tarjeta blanca. */
+    --bg: 247 245 240;          /* #F7F5F0  canvas                    */
+    --sidebar: 241 238 232;     /* #F1EEE8  barra lateral             */
+    --surface: 255 255 255;     /* tarjetas y paneles                 */
+    --surface-2: 239 236 228;   /* inset, pills inactivas, headers    */
+    --fg: 26 25 22;             /* tinta                              */
+    --fg-muted: 87 83 74;
+    --fg-subtle: 102 97 87;
+    --border: 230 225 214;      /* borde piedra, 1px                  */
+    --border-strong: 199 191 175;
+    --accent: 31 94 59;         /* verde paño de torneo               */
+    --accent-strong: 23 73 45;
+    --accent-fg: 255 255 255;
+    --accent-soft: 31 94 59;    /* con alpha baja para selección      */
+    --accent-tint: 235 244 238; /* fondo del ítem activo              */
+    --brass: 133 86 24;         /* latón: ELO FIDE, OTB, 1950         */
+    --brass-tint: 246 239 226;
+    --carbon: 242 232 184;
+    --carbon-pink: 246 223 220;
+    --win: 31 94 59;
+    --draw: 102 97 87;
+    --loss: 180 52 39;
 
-    /* Metrics header ("clock" in the first draft). The user chose the paper
-       treatment, so these now resolve to paper values: anything still using
-       clock-* renders as the scoresheet header. */
-    --clock: 251 251 248;
-    --clock-2: 210 213 202;
-    --clock-fg: 22 27 46;
-    --clock-muted: 82 90 106;
-    --clock-lit: 29 106 68;
-    --clock-flag: 178 50 30;
+    /* Calidad de jugada (gráfica de evaluación y badges). */
+    --eval-brilliant: 23 112 110;
+    --eval-best: 31 94 59;
+    --eval-inaccuracy: 138 94 16;
+    --eval-mistake: 181 80 21;
+    --eval-blunder: 180 52 39;
 
-    /* Chessboard — "Tinta": muted ink-blue dark squares, paper light
-       squares, last move in carbon yellow. Deliberately identical in both
-       themes: a board that changes colour with the app is a board you have
-       to re-read every time. */
-    --board-light: 227 230 222;   /* #E3E6DE */
-    --board-dark: 135 150 170;    /* #8796AA */
-    --board-highlight: 226 207 108; /* #E2CF6C */
+    /* Alias heredados: lo que todavía usa clock-* se ve como papel. */
+    --clock: 255 255 255;
+    --clock-2: 230 225 214;
+    --clock-fg: 26 25 22;
+    --clock-muted: 87 83 74;
+    --clock-lit: 31 94 59;
+    --clock-flag: 180 52 39;
+
+    /* Tablero «Torneo» (por defecto): idéntico en Día y Noche, porque un
+       tablero que cambia con la app es un tablero que hay que volver a leer.
+       «Pizarra» es opcional: ver [data-board-palette] más abajo. */
+    --board-light: 239 234 216;   /* #EFEAD8 */
+    --board-dark: 123 154 116;    /* #7B9A74 */
+    --board-highlight: 216 199 106; /* #D8C76A */
+    --board-slate-light: 236 238 233; /* #ECEEE9 */
+    --board-slate-dark: 139 154 168;  /* #8B9AA8 */
+
+    --shadow-card: 0 1px 2px rgb(26 25 22 / 0.04), 0 4px 12px rgb(26 25 22 / 0.03);
+    --shadow-pop: 0 8px 24px rgb(26 25 22 / 0.08);
+    --focus-ring: 0 0 0 2px rgb(var(--bg)), 0 0 0 4px rgb(var(--accent));
 
     /* Width the board shares its column with — an eval bar plus its gap on
        the pages that have one, zero everywhere else. See index.css's board
@@ -80,54 +95,76 @@
     --board-gutter: 0px;
 
     /* Categorical palette for multi-series charts (theme-aware) */
-    --cat-1: 35 56 181;    /* pen    */
-    --cat-2: 154 82 22;    /* umber  */
-    --cat-3: 29 106 68;    /* green  */
-    --cat-4: 122 79 168;   /* violet */
-    --cat-5: 168 69 107;   /* plum   */
-    --cat-6: 47 127 134;   /* teal   */
+    --cat-1: 31 94 59;     /* verde  */
+    --cat-2: 133 86 24;    /* latón  */
+    --cat-3: 23 112 110;   /* teal   */
+    --cat-4: 122 86 154;   /* violeta */
+    --cat-5: 180 52 39;    /* rojo   */
+    --cat-6: 87 83 74;     /* piedra */
 
     color-scheme: light;
   }
 
   .dark {
-    --bg: 18 20 23;
-    --surface: 26 29 33;
-    --surface-2: 35 39 44;
-    --fg: 232 234 228;
-    --fg-muted: 163 169 179;
-    --fg-subtle: 138 144 155;
-    --border: 49 54 60;
-    --border-strong: 201 206 214;
-    --accent: 140 155 255;
-    --accent-strong: 169 180 255;
-    --accent-fg: 16 19 42;
-    --accent-soft: 140 155 255;
-    --carbon: 74 66 32;
-    --carbon-pink: 75 38 41;
-    --win: 92 196 140;
-    --draw: 163 169 179;
-    --loss: 255 138 110;
+    /* Noche: carbón cálido (sin azul frío). */
+    --bg: 21 20 18;
+    --sidebar: 17 16 14;
+    --surface: 29 28 25;
+    --surface-2: 38 36 32;
+    --fg: 236 233 226;
+    --fg-muted: 178 172 160;
+    --fg-subtle: 153 147 135;
+    --border: 45 43 39;
+    --border-strong: 71 68 61;
+    --accent: 82 183 126;
+    --accent-strong: 103 201 146;
+    --accent-fg: 14 26 19;
+    --accent-soft: 82 183 126;
+    --accent-tint: 27 44 34;
+    --brass: 217 167 90;
+    --brass-tint: 43 35 22;
+    --carbon: 64 57 30;
+    --carbon-pink: 68 35 33;
+    --win: 82 183 126;
+    --draw: 153 147 135;
+    --loss: 238 130 115;
 
-    --clock: 26 29 33;
-    --clock-2: 49 54 60;
-    --clock-fg: 232 234 228;
-    --clock-muted: 163 169 179;
-    --clock-lit: 92 196 140;
-    --clock-flag: 255 138 110;
+    --eval-brilliant: 90 194 191;
+    --eval-best: 82 183 126;
+    --eval-inaccuracy: 224 182 90;
+    --eval-mistake: 232 147 84;
+    --eval-blunder: 238 130 115;
 
-    --board-light: 227 230 222;
-    --board-dark: 135 150 170;
-    --board-highlight: 226 207 108;
+    --clock: 29 28 25;
+    --clock-2: 45 43 39;
+    --clock-fg: 236 233 226;
+    --clock-muted: 178 172 160;
+    --clock-lit: 82 183 126;
+    --clock-flag: 238 130 115;
 
-    --cat-1: 140 155 255;
-    --cat-2: 227 154 85;
-    --cat-3: 92 196 140;
-    --cat-4: 184 146 230;
-    --cat-5: 232 137 173;
-    --cat-6: 108 195 201;
+    --board-light: 239 234 216;
+    --board-dark: 123 154 116;
+    --board-highlight: 216 199 106;
+
+    --cat-1: 82 183 126;
+    --cat-2: 217 167 90;
+    --cat-3: 90 194 191;
+    --cat-4: 184 150 220;
+    --cat-5: 238 130 115;
+    --cat-6: 178 172 160;
+
+    --shadow-card: 0 1px 2px rgb(0 0 0 / 0.35), 0 6px 18px rgb(0 0 0 / 0.22);
+    --shadow-pop: 0 10px 28px rgb(0 0 0 / 0.45);
 
     color-scheme: dark;
+  }
+
+  /* Paleta de tablero opcional. Pisa los dos temas (misma especificidad que
+     .dark y va después), así el tablero sigue constante entre Día y Noche. */
+  :root[data-board-palette='pizarra'],
+  :root.dark[data-board-palette='pizarra'] {
+    --board-light: var(--board-slate-light);
+    --board-dark: var(--board-slate-dark);
   }
 
   body {
