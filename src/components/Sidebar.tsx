@@ -6,6 +6,7 @@ import { APP_NAME } from '../config/brand';
 import type { Game, PlayerInfo } from '../types/chess';
 import ThemeToggle from './ThemeToggle';
 import BoardPaletteToggle from './BoardPaletteToggle';
+import PieceSetToggle from './PieceSetToggle';
 
 interface NavigationTab {
   /**
@@ -176,7 +177,7 @@ const Sidebar = ({
         )}
       </nav>
 
-      {/* Pie discreto: tema, paleta del tablero y colapsar. */}
+      {/* Pie discreto: tema, tablero, piezas y colapsar. */}
       <div
         className={`mt-auto sticky bottom-0 space-y-2 border-t border-hairline bg-sidebar px-4 py-3 ${isSidebarCollapsed ? 'lg:px-2' : ''}`}
       >
@@ -187,6 +188,10 @@ const Sidebar = ({
         <div className={isSidebarCollapsed ? '' : 'space-y-1'}>
           <p className={`text-label ${isSidebarCollapsed ? 'lg:hidden' : ''}`}>Tablero</p>
           <BoardPaletteToggle compact={isSidebarCollapsed} />
+        </div>
+        <div className={isSidebarCollapsed ? '' : 'space-y-1'}>
+          <p className={`text-label ${isSidebarCollapsed ? 'lg:hidden' : ''}`}>Piezas</p>
+          <PieceSetToggle compact={isSidebarCollapsed} />
         </div>
         <button
           onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)}

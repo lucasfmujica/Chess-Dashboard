@@ -33,6 +33,15 @@ describe('useBoardPalette', () => {
     expect(result.current[0]).toBe('pizarra');
   });
 
+  it('«azul» persiste y marca el <html>', async () => {
+    const { useBoardPalette } = await load();
+    const { result } = renderHook(() => useBoardPalette());
+    act(() => result.current[1]('azul'));
+    expect(result.current[0]).toBe('azul');
+    expect(window.localStorage.getItem(KEY)).toBe('azul');
+    expect(document.documentElement.dataset.boardPalette).toBe('azul');
+  });
+
   it('un valor corrupto cae a «torneo»', async () => {
     window.localStorage.setItem(KEY, '{"no":"es una paleta"}');
     const { useBoardPalette } = await load();

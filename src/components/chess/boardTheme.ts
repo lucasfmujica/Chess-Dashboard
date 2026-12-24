@@ -1,5 +1,6 @@
 import { createElement } from 'react';
 import type { PieceRenderObject } from 'react-chessboard';
+import { usePieceSet, type PieceSet } from '../../hooks/usePieceSet';
 
 import wP from '../../assets/pieces/merida/wP.svg';
 import wN from '../../assets/pieces/merida/wN.svg';
@@ -13,6 +14,18 @@ import bB from '../../assets/pieces/merida/bB.svg';
 import bR from '../../assets/pieces/merida/bR.svg';
 import bQ from '../../assets/pieces/merida/bQ.svg';
 import bK from '../../assets/pieces/merida/bK.svg';
+import glassWP from '../../assets/pieces/cristal/wP.svg';
+import glassWN from '../../assets/pieces/cristal/wN.svg';
+import glassWB from '../../assets/pieces/cristal/wB.svg';
+import glassWR from '../../assets/pieces/cristal/wR.svg';
+import glassWQ from '../../assets/pieces/cristal/wQ.svg';
+import glassWK from '../../assets/pieces/cristal/wK.svg';
+import glassBP from '../../assets/pieces/cristal/bP.svg';
+import glassBN from '../../assets/pieces/cristal/bN.svg';
+import glassBB from '../../assets/pieces/cristal/bB.svg';
+import glassBR from '../../assets/pieces/cristal/bR.svg';
+import glassBQ from '../../assets/pieces/cristal/bQ.svg';
+import glassBK from '../../assets/pieces/cristal/bK.svg';
 
 /**
  * Merida, the piece set of printed chess books and diagrams. It goes with the
@@ -22,16 +35,46 @@ import bK from '../../assets/pieces/merida/bK.svg';
  */
 const MERIDA: Record<string, string> = { wP, wN, wB, wR, wQ, wK, bP, bN, bB, bR, bQ, bK };
 
-const meridaPieces: PieceRenderObject = Object.fromEntries(
-  Object.entries(MERIDA).map(([key, src]) => [
-    key,
-    (props?: { svgStyle?: React.CSSProperties }) =>
-      createElement('img', {
-        src,
-        alt: '',
-        draggable: false,
-        style: { width: '100%', height: '100%', display: 'block', ...props?.svgStyle },
-      }),
+/** Translucent pieces that pick up the colour of their square (see src/assets/pieces/cristal/README.md). */
+const CRISTAL: Record<string, string> = {
+  wP: glassWP,
+  wN: glassWN,
+  wB: glassWB,
+  wR: glassWR,
+  wQ: glassWQ,
+  wK: glassWK,
+  bP: glassBP,
+  bN: glassBN,
+  bB: glassBB,
+  bR: glassBR,
+  bQ: glassBQ,
+  bK: glassBK,
+};
+
+/** The files of each set, keyed by react-chessboard's piece codes. */
+export const PIECE_FILES: Record<PieceSet, Record<string, string>> = { merida: MERIDA, cristal: CRISTAL };
+
+interface PieceImageProps {
+  code: string;
+  svgStyle?: React.CSSProperties;
+}
+
+/* The piece itself reads the preference, so every board follows the selector
+   without each `<Chessboard>` having to pass it down. */
+const PieceImage = ({ code, svgStyle }: PieceImageProps) => {
+  const [set] = usePieceSet();
+  return createElement('img', {
+    src: PIECE_FILES[set][code],
+    alt: '',
+    draggable: false,
+    style: { width: '100%', height: '100%', display: 'block', ...svgStyle },
+  });
+};
+
+const pieces: PieceRenderObject = Object.fromEntries(
+  Object.keys(MERIDA).map(code => [
+    code,
+    (props?: { svgStyle?: React.CSSProperties }) => createElement(PieceImage, { code, svgStyle: props?.svgStyle }),
   ]),
 );
 
@@ -53,5 +96,5 @@ export const boardSquareStyles = {
      without a halo and without competing with the pieces. */
   lightSquareNotationStyle: { color: 'rgb(var(--board-dark))', fontWeight: 600 },
   darkSquareNotationStyle: { color: 'rgb(var(--board-light))', fontWeight: 600 },
-  pieces: meridaPieces,
+  pieces,
 } as const;
