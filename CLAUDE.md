@@ -46,7 +46,7 @@ Los planes y reglas de entrenamiento (`src/constants/trainingProgram.ts`, `src/u
 
 ## Claude Code en este repo
 
-Este archivo pide; `.claude/settings.json` hace cumplir con un hook `PreToolUse` y `permissions.deny`. En sesiones de la nube pueden no cargarse (pasó el 24/12/2026): las prohibiciones valen igual, aunque nada las frene. Para cualquier agente está prohibido:
+Este archivo pide; `.claude/settings.json` hace cumplir con un hook `PreToolUse` y `permissions.deny`. Los hilos de un proyecto en la nube no cargan ese archivo; ahí el hook corre solo si Lucas tiene activado el plugin `jaque-guardrails` (`.claude/hooks/README.md`). Las prohibiciones valen igual, aunque nada las frene. Para cualquier agente está prohibido:
 
 - escribir o leer `.env` reales (`.env`, `.env.local`...); `.env.example`, `.env.development` y `.env.production` (versionados, solo variables `VITE_` públicas) se pueden usar.
 - usar los scripts y herramientas que escriben en Neon (lista arriba), `psql` y `neonctl`.

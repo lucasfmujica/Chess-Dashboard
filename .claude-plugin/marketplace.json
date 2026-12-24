@@ -1,0 +1,12 @@
+{
+  "name": "jaque",
+  "owner": { "name": "lucasfmujica" },
+  "description": "Plugin con las protecciones de Jaque+ para sesiones de Claude Code en la nube.",
+  "plugins": [
+    {
+      "name": "jaque-guardrails",
+      "source": "./.claude/hooks/cloud-plugin",
+      "description": "Corre .claude/hooks/protect-files.sh en los hilos de la nube, donde no cargan los hooks del repo."
+    }
+  ]
+}
