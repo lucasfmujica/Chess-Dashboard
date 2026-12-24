@@ -1,8 +1,8 @@
-import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { XMarkIcon } from '@heroicons/react/24/outline';
 
-const GameViewer = lazy(() => import('../components/chess/GameViewer'));
+const AnalysisViewer = lazy(() => import('../components/chess/AnalysisViewer'));
 
 export interface GameViewerData {
   /**
@@ -37,6 +37,9 @@ export const GameViewerProvider = ({ children }: { children: ReactNode }) => {
 
   const openGameViewer = useCallback((d: GameViewerData) => setData(d), []);
   const closeGameViewer = useCallback(() => setData(null), []);
+  /** Si el clic empezó en el fondo. Soltar afuera una pieza arrastrada o un texto
+   *  seleccionado también dispara `click` en el fondo, y no tiene que cerrar. */
+  const pressedBackdrop = useRef(false);
 
   // Close on Escape
   useEffect(() => {
@@ -54,7 +57,12 @@ export const GameViewerProvider = ({ children }: { children: ReactNode }) => {
       {data && (
         <div
           className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
-          onClick={closeGameViewer}
+          onMouseDown={e => {
+            pressedBackdrop.current = e.target === e.currentTarget;
+          }}
+          onClick={() => {
+            if (pressedBackdrop.current) closeGameViewer();
+          }}
           role="dialog"
           aria-modal="true"
           aria-label="Game replay"
@@ -75,16 +83,7 @@ export const GameViewerProvider = ({ children }: { children: ReactNode }) => {
             </div>
             <div className="p-5">
               <Suspense fallback={<div className="py-16 text-center text-sm text-fg-muted">Loading board…</div>}>
-                <GameViewer
-                  pgn={data.pgn}
-                  orientation={data.orientation}
-                  white={data.white}
-                  black={data.black}
-                  result={data.result}
-                  // Apagado hasta que lo enciendas: repasar una partida no tiene
-                  // por qué bajar la red de Stockfish ni ocupar la CPU.
-                  showEngine
-                />
+                <AnalysisViewer data={data} />
               </Suspense>
             </div>
           </div>
