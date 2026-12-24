@@ -60,7 +60,7 @@ The sidebar is grouped into four sections.
 | Area | Tools |
 | --- | --- |
 | Framework | React 19 + Vite 8, TypeScript |
-| Styling | TailwindCSS with a token-based design system (`src/components/ui/`) |
+| Styling | TailwindCSS with a token-based design system (`src/components/ui/`); see [`docs/DESIGN.md`](docs/DESIGN.md) |
 | Charts | Recharts, d3-geo + world-atlas for the map |
 | Chess | chess.js, react-chessboard, `@mliebelt/pgn-parser` |
 | Engine | Stockfish 19 (WASM, Lichess build) when the page is cross-origin isolated; falls back to single-threaded Stockfish 18 Lite otherwise. SF19's neural net is a separate ~94MB file that `scripts/copy-engine.mjs` downloads into `public/engine/` at build time |
