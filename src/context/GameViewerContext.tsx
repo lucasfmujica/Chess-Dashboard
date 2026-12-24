@@ -81,6 +81,9 @@ export const GameViewerProvider = ({ children }: { children: ReactNode }) => {
                   white={data.white}
                   black={data.black}
                   result={data.result}
+                  // Apagado hasta que lo enciendas: repasar una partida no tiene
+                  // por qué bajar la red de Stockfish ni ocupar la CPU.
+                  showEngine
                 />
               </Suspense>
             </div>
