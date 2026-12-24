@@ -50,6 +50,7 @@ The sidebar is grouped into four sections.
 ### Data import
 
 - **Lichess sync** — Pull rated games by username, filtered by time control and count, deduplicated server-side by Lichess game id. A one-click *"ponerse al día"* resumes from the last game you already have.
+- **Chess.com sync** — Pull games by username, deduplicated server-side by Chess.com game id.
 - **PGN import** — Paste PGN from any source; games are matched to you by player name.
 - **Manual entry** — For games with no PGN at all (team rapid, unrecorded events).
 - **Coach homework** — A weekly Vercel cron reads the chess-lesson transcripts from Fathom and uses Claude to extract the assignments. The coaches assign verbally, with no commitment language, so nothing else catches them — this does.
@@ -101,7 +102,8 @@ Then set at least `DATABASE_URL`. Server-only variables (no `VITE_` prefix) neve
 | `LICHESS_TOKEN` | server | Lichess OAuth token for the masters opening explorer (any scope; anonymous access is no longer allowed). |
 | `CRON_SECRET` | server | Verifies Vercel's scheduled invocation of `/api/cron` (`Authorization: Bearer`, compared in constant time). `/api/cron` does not use the session cookie. If unset the route answers 401 to everyone. |
 | `FATHOM_API_KEY` | server | Fathom REST key for reading lesson transcripts. |
-| `ANTHROPIC_API_KEY` | server | Used by the homework-extraction call. |
+| `ANTHROPIC_API_KEY` | server | Used by the homework extraction and the diagnostic chat. |
+| `XAI_API_KEY` | server | Used by the diagnostic chat only when `ANTHROPIC_API_KEY` is not set. |
 | `VITE_ENABLE_LICHESS_SYNC` | client | Toggles the Lichess import panel. |
 | `VITE_STORAGE_PREFIX` | client | Namespace for `localStorage` keys. |
 
@@ -224,7 +226,9 @@ scripts/                # DB init, seeds, backfills, engine copy
 
 ## 🔒 Data & privacy
 
-This is a single-user app with no accounts and no per-user authentication. Your games and training data live in your own Neon database; the API key on write endpoints is a deterrent against casual bots, not real access control. Outbound calls go to Lichess (game sync, opening explorer), and — only if you configure the cron — to Fathom and the Anthropic API. Stockfish runs locally in the browser; no position is ever sent anywhere for analysis.
+This is a single-user app. Only `LOGIN_EMAIL` can log in, and every `/api` route requires the session cookie (`/api/cron` requires `CRON_SECRET` instead). Your games and training data live in your own Neon database. The client bundle is public, so nothing private goes in it.
+
+Stockfish runs locally in the browser, so analysing a game sends nothing out. The diagnostic chat is the exception: it sends your question, the position and its measurements to Anthropic, or to xAI when only `XAI_API_KEY` is set. The app also calls Lichess, Chess.com, chess-results.com, FIDE and Resend, and the weekly cron sends lesson transcripts from Fathom to Anthropic. The threat model, what each service receives and the accepted risks are in [`docs/SECURITY.md`](docs/SECURITY.md).
 
 ## 📄 License
 
