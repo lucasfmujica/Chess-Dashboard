@@ -398,6 +398,45 @@ case_ BLOCK mcp__neon__get_connection_string projectId "x" CLAUDE_ALLOW_MCP_DB_W
 case_ BLOCK mcp__neon__call_api path "/projects" CLAUDE_ALLOW_MCP_DB_WRITE=1
 case_ ALLOW mcp__neon__run_sql sql "select 1" CLAUDE_ALLOW_MCP_DB_WRITE=1
 
+echo "== Plugin para la nube (cloud-plugin/run-repo-hook.sh) =="
+launcher="$here/cloud-plugin/run-repo-hook.sh"
+fake="$(mktemp -d)"
+trap 'rm -rf "$tmp" "$fake"' EXIT
+mkdir -p "$fake/home/Chess-Dashboard/.claude" "$fake/home/Chess-Dashboard/src" "$fake/solo/otro-repo" "$fake/roto/Chess-Dashboard"
+cp -R "$here" "$fake/home/Chess-Dashboard/.claude/hooks"
+for r in home/Chess-Dashboard roto/Chess-Dashboard; do
+  git -C "$fake/$r" init -q
+  git -C "$fake/$r" remote add origin https://github.com/lucasfmujica/Chess-Dashboard
+done
+git -C "$fake/solo/otro-repo" init -q
+git -C "$fake/solo/otro-repo" remote add origin https://github.com/alguien/otro-repo
+
+# plugin_ ALLOW|BLOCK remote cwd project_dir tool field value
+plugin_() {
+  local want="$1" remote="$2" dir="$3" project="$4" tool="$5" field="$6" value="$7" json code expect=0
+  json="$(cd "$dir" && node -e 'console.log(JSON.stringify({tool_name:process.argv[1],tool_input:{[process.argv[2]]:process.argv[3]},cwd:process.cwd()}))' "$tool" "$field" "$value")"
+  (cd "$dir" && printf '%s' "$json" | CLAUDE_CODE_REMOTE="$remote" CLAUDE_PROJECT_DIR="$project" "$launcher" >/dev/null 2>&1)
+  code=$?
+  [ "$want" = BLOCK ] && expect=2
+  if [ "$code" -eq "$expect" ]; then
+    pass=$((pass + 1))
+    printf 'ok    %-5s plugin %s: %s\n' "$want" "$tool" "$value"
+  else
+    fail=$((fail + 1))
+    printf 'FAIL  %-5s plugin %s: %s en %s (exit %s, expected %s)\n' "$want" "$tool" "$value" "$dir" "$code" "$expect"
+  fi
+}
+repo="$fake/home/Chess-Dashboard"
+plugin_ BLOCK true "$fake/home" "$fake/home" Bash command 'echo $FAKE_TOKEN'          # el hilo arranca arriba del clon
+plugin_ BLOCK true "$repo/src" "$fake/home" Bash command 'echo $FAKE_TOKEN'
+plugin_ BLOCK true /tmp "$fake/home" Bash command 'echo $FAKE_TOKEN'                  # la sesión se movió a otra carpeta
+plugin_ BLOCK true "$fake/home" "$fake/home" mcp__Neon__run_sql sql "select 1"
+plugin_ BLOCK true "$fake/home" "$fake/home" Edit file_path "$repo/.claude/settings.json"
+plugin_ BLOCK true "$fake/home" "$fake/home" Edit file_path "$repo/.claude/hooks/cloud-plugin/run-repo-hook.sh"
+plugin_ ALLOW true "$fake/home" "$fake/home" Bash command 'npm test'
+plugin_ BLOCK true "$fake/roto" "$fake/roto" Bash command 'npm test'                  # clon sin el hook: falla cerrado
+plugin_ ALLOW true "$fake/solo" "$fake/solo" Bash command 'echo $FAKE_TOKEN'          # otro repo de la cuenta
+plugin_ ALLOW "" "$fake/home" "$fake/home" Bash command 'echo $FAKE_TOKEN'            # en la compu manda settings.json
 
 echo
 echo "Result: $pass ok, $fail failed"

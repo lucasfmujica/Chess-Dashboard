@@ -55,7 +55,7 @@ El bundle se descarga sin sesión. Todo lo que esté en `src/` o `public/` hay q
 - **Una sesión no se puede cerrar de a una.** Para echar a todos se rota `API_SECRET`.
 - **La API no valida a fondo lo que recibe.** Las consultas van parametrizadas, así que no hay inyección, pero un pedido mal armado puede guardar una fila sin sentido.
 - **La CSP está en modo `Report-Only`:** avisa, no bloquea.
-- **El hook de Claude Code no es un sandbox** y puede no cargarse en sesiones de la nube. Ahí quedan las reglas escritas.
+- **El hook de Claude Code no es un sandbox.** En los hilos de la nube solo corre con el plugin `jaque-guardrails` activado en la cuenta (`.claude/hooks/README.md`), y `permissions.deny` no se aplica. Sin el plugin quedan las reglas escritas.
 
 Estos riesgos valen mientras haya un solo usuario. Si alguna vez entra otra persona, se revisan todos.
 
