@@ -23,6 +23,9 @@ const AnalysisViewer = ({ data, wide }: { data: GameViewerData | null; wide?: bo
       black={data?.black}
       result={data?.result}
       orientation={data?.orientation}
+      gameId={data?.gameId}
+      source={data?.source}
+      speed={data?.speed}
       showExplorer
       showEngine
       wide={wide}
