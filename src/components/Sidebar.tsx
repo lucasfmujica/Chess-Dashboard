@@ -5,6 +5,7 @@ import { LogoMark } from './brand/Logo';
 import { APP_NAME } from '../config/brand';
 import type { Game, PlayerInfo } from '../types/chess';
 import ThemeToggle from './ThemeToggle';
+import BoardPaletteToggle from './BoardPaletteToggle';
 
 interface NavigationTab {
   /**
@@ -71,14 +72,14 @@ const Sidebar = ({
                       setActiveTab(tab.id);
                       setIsMobileMenuOpen(false);
                     }}
-                    className={`w-full flex items-center gap-2.5 px-3 py-1.5 rounded text-sm font-medium transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-                      active ? 'bg-accent/10 text-accent' : 'text-fg-muted hover:bg-app hover:text-fg'
-                    } ${isSidebarCollapsed ? 'lg:justify-center lg:px-2 lg:py-2' : ''}`}
+                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-md text-sm font-medium transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                      active ? 'bg-accent-tint text-accent' : 'text-fg-muted hover:bg-surface-2 hover:text-fg'
+                    } ${isSidebarCollapsed ? 'lg:justify-center lg:px-2' : ''}`}
                     aria-label={tab.label}
                     aria-current={active ? 'page' : undefined}
                     title={isSidebarCollapsed ? tab.label : ''}
                   >
-                    <tab.icon className={`w-5 h-5 shrink-0 ${isSidebarCollapsed ? 'hidden lg:block' : 'hidden'}`} aria-hidden="true" />
+                    <tab.icon className="w-5 h-5 shrink-0" aria-hidden="true" />
                     {!isSidebarCollapsed ? <span>{tab.label}</span> : <span className="lg:hidden">{tab.label}</span>}
                     {tab.badge ? (
                       <span
@@ -96,11 +97,11 @@ const Sidebar = ({
   const delta = playerInfo.elo_change_last_tournament;
   return (
     <aside
-      className={`fixed top-0 left-0 h-full bg-surface border-r border-hairline z-50 transition-all duration-300 ease-in-out overflow-y-auto ${
+      className={`fixed top-0 left-0 h-full flex flex-col bg-sidebar border-r border-hairline z-50 transition-all duration-300 ease-in-out overflow-y-auto ${
         isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
       } ${isSidebarCollapsed ? 'lg:w-20' : 'w-72'}`}
     >
-      {/* Mark, ELO clock and controls */}
+      {/* Marca y ELO FIDE; los controles de tema y tablero van en el pie. */}
       <div className={`px-4 pt-5 pb-4 ${isSidebarCollapsed ? 'lg:px-3' : ''}`}>
         <div className="flex items-center justify-between">
           <div className={`flex items-center gap-2.5 text-fg ${isSidebarCollapsed ? 'lg:justify-center lg:w-full' : ''}`}>
@@ -118,39 +119,24 @@ const Sidebar = ({
           </button>
         </div>
 
-        {/* The ELO as a chess-clock readout */}
+        {/* ELO FIDE: tarjeta compacta con filo de latón */}
         {isSidebarCollapsed ? (
-          <div className="mt-4 hidden lg:block rounded-sm border border-hairline border-t-[3px] border-t-hairline-strong bg-surface px-1 py-2 text-center font-mono text-sm font-medium tabular-nums text-fg" title={`ELO ${playerInfo.current_elo}`}>
+          <div className="mt-4 hidden lg:block rounded-md border border-hairline border-t-2 border-t-brass bg-surface px-1 py-2 text-center font-mono text-sm font-medium tabular-nums text-fg shadow-card" title={`ELO ${playerInfo.current_elo}`}>
             {playerInfo.current_elo}
           </div>
         ) : null}
-        <div className={`mt-4 rounded-sm border border-hairline border-t-[3px] border-t-hairline-strong bg-app px-4 py-3 ${isSidebarCollapsed ? 'lg:hidden' : ''}`}>
-          <p className="text-label !text-fg-muted">ELO FIDE</p>
+        <div className={`mt-4 rounded-md border border-hairline border-t-2 border-t-brass bg-surface px-4 py-3 shadow-card ${isSidebarCollapsed ? 'lg:hidden' : ''}`}>
+          <p className="text-label !text-brass">ELO FIDE</p>
           <p className="mt-0.5 font-mono text-[28px] font-medium leading-8 tabular-nums text-fg">{playerInfo.current_elo}</p>
           <p className={`font-mono text-xs tabular-nums ${delta >= 0 ? 'text-win' : 'text-loss'}`}>
             {delta >= 0 ? '▲ +' : '▼ −'}{Math.abs(delta)} · {playerInfo.last_tournament}
           </p>
           <p className="mt-1 text-xs text-fg-subtle tabular-nums">{filteredGames.length} partidas</p>
         </div>
-
-        <div className={`mt-3 gap-2 ${isSidebarCollapsed ? 'flex flex-col lg:items-stretch' : 'flex'}`}>
-          <ThemeToggle compact={isSidebarCollapsed} />
-          <button
-            onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
-            className="flex items-center justify-center p-2 rounded border border-hairline text-fg-muted hover:border-fg-subtle hover:text-fg transition-colors"
-            aria-label={isSidebarCollapsed ? 'Expandir barra lateral' : 'Colapsar barra lateral'}
-            title={isSidebarCollapsed ? 'Expandir' : 'Colapsar'}
-          >
-            <ChevronDoubleLeftIcon
-              className={`w-5 h-5 transition-transform duration-300 ${isSidebarCollapsed ? 'rotate-180' : ''}`}
-              aria-hidden="true"
-            />
-          </button>
-        </div>
       </div>
 
       {/* Navigation — grouped into sections */}
-      <nav className={`px-3 pb-8 ${isSidebarCollapsed ? 'lg:px-2' : ''}`} aria-label="Navegación principal">
+      <nav className={`px-3 pb-6 ${isSidebarCollapsed ? 'lg:px-2' : ''}`} aria-label="Navegación principal">
         {navigationSections.map((group, gi) => (
           <div key={group.section} className="mt-5">
             {isSidebarCollapsed ? (
@@ -189,6 +175,31 @@ const Sidebar = ({
           </div>
         )}
       </nav>
+
+      {/* Pie discreto: tema, paleta del tablero y colapsar. */}
+      <div
+        className={`mt-auto sticky bottom-0 space-y-2 border-t border-hairline bg-sidebar px-4 py-3 ${isSidebarCollapsed ? 'lg:px-2' : ''}`}
+      >
+        <div className={isSidebarCollapsed ? '' : 'space-y-1'}>
+          <p className={`text-label ${isSidebarCollapsed ? 'lg:hidden' : ''}`}>Tema</p>
+          <ThemeToggle compact={isSidebarCollapsed} />
+        </div>
+        <div className={isSidebarCollapsed ? '' : 'space-y-1'}>
+          <p className={`text-label ${isSidebarCollapsed ? 'lg:hidden' : ''}`}>Tablero</p>
+          <BoardPaletteToggle compact={isSidebarCollapsed} />
+        </div>
+        <button
+          onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
+          className="hidden w-full items-center justify-center rounded border border-hairline p-1.5 text-fg-muted transition-colors hover:border-hairline-strong hover:text-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:flex"
+          aria-label={isSidebarCollapsed ? 'Expandir barra lateral' : 'Colapsar barra lateral'}
+          title={isSidebarCollapsed ? 'Expandir' : 'Colapsar'}
+        >
+          <ChevronDoubleLeftIcon
+            className={`h-5 w-5 transition-transform duration-300 ${isSidebarCollapsed ? 'rotate-180' : ''}`}
+            aria-hidden="true"
+          />
+        </button>
+      </div>
     </aside>
   );
 };

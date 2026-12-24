@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties } from 'react';
+import {
+  ArrowPathIcon,
+  ArrowTrendingUpIcon,
+  CalculatorIcon,
+  FlagIcon,
+} from '@heroicons/react/24/outline';
 import { Chessboard } from 'react-chessboard';
 import { boardSquareStyles } from '../boardTheme';
 import BoardFrame from '../BoardFrame';
@@ -341,13 +347,52 @@ interface TodayBlockTabProps {
   onNavigate?: (tab: string) => void;
 }
 
-const SHORTCUTS: { id: string; label: string }[] = [
-  { id: 'drills', label: 'Cálculo' },
-  { id: 'drills-endgames', label: 'Finales' },
-  { id: 'drills-conversion', label: 'Conversión' },
-  { id: 'drills-repetidas', label: 'Repetidas' },
-  { id: 'training', label: 'Plan de entrenamiento' },
+type TrainingModeId = 'drills' | 'drills-endgames' | 'drills-conversion' | 'drills-repetidas';
+
+// Los modos vigentes de entrenamiento: misma navegación que los viejos
+// «Accesos rápidos», ahora como grilla con ícono, descripción y contador.
+const TRAINING_MODES: {
+  id: TrainingModeId;
+  label: string;
+  description: string;
+  icon: ComponentType<{ className?: string }>;
+  unit: [singular: string, plural: string];
+}[] = [
+  {
+    id: 'drills',
+    label: 'Cálculo',
+    description: 'Tus errores de partida: calculá la mejor jugada antes de mover.',
+    icon: CalculatorIcon,
+    unit: ['posición', 'posiciones'],
+  },
+  {
+    id: 'drills-endgames',
+    label: 'Finales',
+    description: 'Finales de tus partidas, con la continuación jugada contra el motor.',
+    icon: FlagIcon,
+    unit: ['final', 'finales'],
+  },
+  {
+    id: 'drills-conversion',
+    label: 'Conversión',
+    description: 'Posiciones ganadas que hay que llevar a casa sin soltar la ventaja.',
+    icon: ArrowTrendingUpIcon,
+    unit: ['posición', 'posiciones'],
+  },
+  {
+    id: 'drills-repetidas',
+    label: 'Repetidas',
+    description: 'Posiciones donde fallaste más de una vez: las que más cuestan.',
+    icon: ArrowPathIcon,
+    unit: ['posición', 'posiciones'],
+  },
 ];
+
+// Estimación de pantalla (no entra en ninguna lógica del bloque): ~2,2 min por ejercicio.
+const MINUTES_PER_EXERCISE = 2.2;
+
+// Los puntos de progreso solo entran con bloques cortos; con más, la barra alcanza.
+const MAX_PROGRESS_DOTS = 25;
 
 const TodayBlockTab = ({ onNavigate }: TodayBlockTabProps) => {
   const modal = useModal();
@@ -606,9 +651,23 @@ const TodayBlockTab = ({ onNavigate }: TodayBlockTabProps) => {
         <Card flush className="overflow-hidden">
           <div className="border-b border-hairline bg-surface-2 px-5 py-3 sm:px-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <span className="font-mono text-sm tabular-nums text-fg" data-testid="block-progress">
-                {index + 1} / {items.length} · {sessionMinutes} min
-              </span>
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="font-mono text-sm tabular-nums text-fg" data-testid="block-progress">
+                  {index + 1} / {items.length} · {sessionMinutes} min
+                </span>
+                {items.length <= MAX_PROGRESS_DOTS && (
+                  <span className="flex items-center gap-1" aria-hidden="true" data-testid="block-progress-dots">
+                    {items.map((it, i) => (
+                      <span
+                        key={refKey(it)}
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          i < index ? 'bg-accent' : i === index ? 'bg-brass ring-2 ring-brass/30' : 'bg-hairline-strong/60'
+                        }`}
+                      />
+                    ))}
+                  </span>
+                )}
+              </div>
               <div className="flex flex-wrap items-center gap-3">
                 <PhysicalBoardToggle />
                 {/* En modo tablero físico el reloj va dentro del ejercicio. */}
@@ -698,9 +757,20 @@ const TodayBlockTab = ({ onNavigate }: TodayBlockTabProps) => {
   // Portada
   const available = preview?.items.length ?? 0;
   const shortfall = preview?.shortfall ?? null;
+  // Conversión es la mitad «finales» del bloque (ver buildDailyBlock).
+  const splitEndgames = preview?.items.filter(i => i.kind !== 'blunder').length ?? 0;
+  const splitTactics = available - splitEndgames;
+  const estMinutes = Math.round(available * MINUTES_PER_EXERCISE);
+  const repeatedPositions = [...countDrillsByPosition(blunderDrills.drills).values()].filter(n => n >= 2).length;
+  const trainingCounts: Record<TrainingModeId, number | null> = {
+    drills: blunderDrills.loading ? null : blunderDrills.drills.length,
+    'drills-endgames': endgameDrills.loading ? null : endgameDrills.drills.length,
+    'drills-conversion': conversionItems.length > 0 ? conversionItems.length : null,
+    'drills-repetidas': blunderDrills.loading ? null : repeatedPositions,
+  };
   return (
     <div className="space-y-6">
-      <Card className="space-y-5">
+      <Card className="space-y-5 shadow-card">
         <CardHeader
           title="Bloque de hoy"
           subtitle="Finales y táctica intercalados. La lista se arma al arrancar y no cambia mientras respondés."
@@ -765,6 +835,31 @@ const TodayBlockTab = ({ onNavigate }: TodayBlockTabProps) => {
           </Button>
         </div>
 
+        {preview && available > 0 && (
+          <div data-testid="block-split">
+            <p className="text-label mb-2">Reparto del bloque</p>
+            <div
+              className="flex h-2.5 gap-0.5 overflow-hidden rounded-full bg-surface-2"
+              role="img"
+              aria-label={`${splitEndgames} finales y ${splitTactics} de táctica`}
+            >
+              {splitEndgames > 0 && <div className="h-full bg-accent" style={{ flex: splitEndgames }} />}
+              {splitTactics > 0 && <div className="h-full bg-brass" style={{ flex: splitTactics }} />}
+            </div>
+            <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-xs tabular-nums text-fg-muted">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full bg-accent" aria-hidden="true" />
+                {splitEndgames} Finales
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full bg-brass" aria-hidden="true" />
+                {splitTactics} Táctica
+              </span>
+              <span>· ~{estMinutes} min</span>
+            </p>
+          </div>
+        )}
+
         {preview && shortfall && (
           <p className="text-sm text-fg-muted" role="status">
             {shortfall.side === 'endgames'
@@ -779,36 +874,77 @@ const TodayBlockTab = ({ onNavigate }: TodayBlockTabProps) => {
           </p>
         )}
 
-        <PhysicalBoardToggle />
+        {/* Chip del tablero físico: el interruptor es el mismo, solo cambia el envoltorio. */}
+        <div
+          className={`inline-flex items-center rounded-full border px-3 transition-colors ${
+            physicalMode ? 'border-brass bg-brass-tint text-brass' : 'border-hairline bg-surface-2 text-fg-muted'
+          }`}
+        >
+          <PhysicalBoardToggle />
+        </div>
 
         {preview && preview.items.length > 0 && (
-          <div>
+          <div className="border-t border-hairline pt-4">
             <p className="text-label mb-2">Exportar el bloque armado</p>
             <BlockExportControls items={preview.items} dayKey={dayKey} errorTypeOf={d => typeOfId(d.id)} />
           </div>
         )}
 
-        <Button
-          variant="primary"
-          className="h-14 w-full text-base"
-          disabled={!ready || available === 0}
-          onClick={startNew}
-        >
-          {ready ? 'Arrancar bloque de hoy' : 'Cargando…'}
-        </Button>
-        {saved && <p className="text-xs text-fg-subtle">Arrancar uno nuevo reemplaza el bloque guardado.</p>}
-      </Card>
-
-      <Card>
-        <CardHeader title="Accesos rápidos" subtitle="Ejercicios y plan de entrenamiento" />
-        <div className="mt-3 flex flex-wrap gap-2">
-          {SHORTCUTS.map(s => (
-            <Button key={s.id} variant="secondary" size="sm" onClick={() => onNavigate?.(s.id)}>
-              {s.label}
-            </Button>
-          ))}
+        <div className="space-y-2">
+          <Button
+            variant="primary"
+            className="h-12 w-full px-8 text-base sm:w-auto sm:min-w-[18rem]"
+            disabled={!ready || available === 0}
+            onClick={startNew}
+          >
+            {ready ? 'Arrancar bloque de hoy' : 'Cargando…'}
+          </Button>
+          {saved && <p className="text-xs text-fg-subtle">Arrancar uno nuevo reemplaza el bloque guardado.</p>}
         </div>
       </Card>
+
+      <section aria-labelledby="training-grid-title" className="space-y-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h3 id="training-grid-title" className="font-serif text-xl font-semibold leading-tight text-fg">
+            Entrenamiento
+          </h3>
+          <button
+            type="button"
+            onClick={() => onNavigate?.('training')}
+            className="rounded text-sm font-medium text-accent hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            Plan de entrenamiento →
+          </button>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {TRAINING_MODES.map(m => {
+            const count = trainingCounts[m.id];
+            return (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => onNavigate?.(m.id)}
+                className="group flex flex-col gap-3 rounded-lg border border-hairline bg-surface p-4 text-left shadow-card transition-colors hover:border-hairline-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              >
+                <span className="flex items-center justify-between gap-2">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-md bg-accent-tint text-accent">
+                    <m.icon className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  {count !== null && (
+                    <span className="font-mono text-xs tabular-nums text-fg-subtle">
+                      {count} {count === 1 ? m.unit[0] : m.unit[1]}
+                    </span>
+                  )}
+                </span>
+                <span>
+                  <span className="block font-serif text-lg font-semibold leading-tight text-fg">{m.label}</span>
+                  <span className="mt-1 block text-sm text-fg-muted">{m.description}</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
     </div>
   );
 };
