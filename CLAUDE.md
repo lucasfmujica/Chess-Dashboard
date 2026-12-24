@@ -39,7 +39,7 @@ Los planes y reglas de entrenamiento (`src/constants/trainingProgram.ts`, `src/u
 
 ## Convenciones
 
-- Componentes funcionales, estado en Context y hooks, estilos con los tokens de `src/components/ui/`.
+- Componentes funcionales, estado en Context y hooks, estilos con los tokens de `src/components/ui/`. Antes de tocar una pantalla, leé `docs/DESIGN.md`.
 - Los mappers `api/_*Mapper.ts` son la costura entre filas `snake_case` y tipos de dominio: un cambio de columna toca el mapper y su test.
 - Un test por comportamiento nuevo. Si un bug lo pudo atrapar una máquina, el arreglo trae el test.
 - Comentarios que explican el porqué.
