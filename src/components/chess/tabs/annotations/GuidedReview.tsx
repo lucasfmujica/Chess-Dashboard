@@ -4,6 +4,7 @@ import { Chess, type Square } from 'chess.js';
 import BoardFrame from '../../BoardFrame';
 import CandidateExplanations from '../../CandidateExplanations';
 import { boardSquareStyles } from '../../boardTheme';
+import { uniqueArrows } from '../../boardArrows';
 import { Badge, Button, Card, CardHeader } from '../../../ui';
 import { gameLabel } from '../../../../utils/gameMapping';
 import { ERROR_TYPE_LABELS } from '../../../../utils/errorType';
@@ -133,7 +134,7 @@ const MomentStep = ({
         color: 'rgb(var(--loss) / 0.7)',
       });
     }
-    return list;
+    return uniqueArrows(list);
   }, [revealed, moment]);
 
   const squareStyles: Record<string, React.CSSProperties> = {};

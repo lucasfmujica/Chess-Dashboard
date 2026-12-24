@@ -38,7 +38,12 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      use: { ...devices['Desktop Chrome'] },
+      use: {
+        ...devices['Desktop Chrome'],
+        // Para máquinas que ya traen un Chromium de otra versión (las sesiones de
+        // Claude Code en la nube). Sin la variable, Playwright usa el suyo.
+        launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH || undefined },
+      },
     },
 
     // Uncomment to test on other browsers

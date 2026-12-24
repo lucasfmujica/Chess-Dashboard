@@ -1,5 +1,7 @@
 # Codebase Review — Chess Dashboard
 
+> **Historical (July 2026).** Kept for reference, not maintained. Its security section describes an API key that shipped in the client bundle and no longer exists. Current docs: `README.md`, `CLAUDE.md` and `docs/SECURITY.md`.
+
 **Date:** July 29, 2026
 **Stack:** React 19.2 + Vite 8, TypeScript 5.9, Vercel functions over Neon Postgres
 **Size:** ~30,500 lines across 205 TS/TSX files (`src/` + `api/`)

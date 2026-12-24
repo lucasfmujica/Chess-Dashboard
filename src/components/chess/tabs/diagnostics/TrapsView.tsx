@@ -4,6 +4,7 @@ import { Chess } from 'chess.js';
 import { Badge, Card } from '../../../ui';
 import BoardFrame from '../../BoardFrame';
 import { boardSquareStyles } from '../../boardTheme';
+import { uniqueArrows } from '../../boardArrows';
 import { fetchPositionTraps } from '../../../../api/client';
 import type { PositionTrap } from '../../../../types/diagnostics';
 
@@ -61,7 +62,7 @@ const TrapsView = () => {
     const best = uciFromSan(selected.fen, selected.bestMove);
     if (best)
       list.push({ startSquare: best.from, endSquare: best.to, color: 'rgb(var(--win) / 0.7)' });
-    return list;
+    return uniqueArrows(list);
   }, [selected]);
 
   if (loading) return <p className="text-sm text-fg-muted">Cargando trampas…</p>;

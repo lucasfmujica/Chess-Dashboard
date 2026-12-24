@@ -117,7 +117,10 @@ const EngineLines = ({ state, enabled, onToggle, settings, setSettings, onPlay }
       {!enabled ? (
         <p className="px-4 py-3 text-xs text-fg-muted">Encendé el motor para ver las mejores jugadas de cada posición.</p>
       ) : state.lines.length === 0 ? (
-        <p className="px-4 py-3 text-xs text-fg-muted">Pensando…</p>
+        // Reserva el alto de las líneas para que el panel no salte en cada jugada.
+        <p className="px-4 py-3 text-xs text-fg-muted" style={{ minHeight: settings.multipv * 33 - 1 }}>
+          {state.analyzing ? 'Pensando…' : 'Sin líneas para esta posición.'}
+        </p>
       ) : (
         <ul className="divide-y divide-hairline">
           {state.lines.map(line => (
