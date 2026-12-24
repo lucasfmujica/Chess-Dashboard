@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Chessboard } from 'react-chessboard';
 import { Chess, type Square } from 'chess.js';
 import BoardFrame from '../../BoardFrame';
+import CandidateExplanations from '../../CandidateExplanations';
 import { boardSquareStyles } from '../../boardTheme';
 import { Badge, Button, Card, CardHeader } from '../../../ui';
 import { gameLabel } from '../../../../utils/gameMapping';
@@ -327,6 +328,13 @@ const MomentStep = ({
                 </>
               )}
             </div>
+
+            {/* Solo dentro de la rama revelada: antes de jugar o de «No sé, mostrar» ni se monta. */}
+            <CandidateExplanations
+              key={moment.fenBefore}
+              fen={moment.fenBefore}
+              title={`Candidatas en la jugada ${moment.moveNumber}`}
+            />
 
             {!outcome.isCorrect && (
               <div className="rounded border border-hairline bg-surface-2 p-3">

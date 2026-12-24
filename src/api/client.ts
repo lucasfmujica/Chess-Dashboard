@@ -289,6 +289,26 @@ export const askDiagnosticChat = (turns: ChatTurn[], final = false) =>
     { method: 'POST', body: JSON.stringify({ turns, final }) }
   );
 
+/** Una candidata real del motor, tal como la valida api/_explainCandidates.ts. */
+export interface ExplainCandidatePayload {
+  uci: string;
+  san: string;
+  pvSan: string;
+  /** Etiqueta en palabras («Ventaja clara»); nunca una cifra de Stockfish. */
+  qualitative: string;
+}
+
+/** Una línea por candidata, a pedido. Gasta cupo del chat diario: nunca se llama solo. */
+export const explainCandidateMoves = (payload: {
+  fen: string;
+  side: 'W' | 'B';
+  candidates: ExplainCandidatePayload[];
+}) =>
+  apiFetch<{ explanations: Record<string, string>; provider: string }>(
+    '/prep?resource=explain-candidates',
+    { method: 'POST', body: JSON.stringify(payload) }
+  );
+
 export const cancelPositionDiagnostics = (gameId: string) =>
   apiFetch<{ ok: true }>(
     `/prep?resource=position-diagnostics&gameId=${encodeURIComponent(gameId)}`,

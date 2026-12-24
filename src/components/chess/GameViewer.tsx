@@ -26,6 +26,7 @@ import { isLongOrOtbGame } from '../../utils/guidedReview';
 import type { Game } from '../../types/chess';
 import MovesExplorer from './MovesExplorer';
 import EngineLines from './EngineLines';
+import CandidateExplanations from './CandidateExplanations';
 import PersonalMoves from './PersonalMoves';
 import EvalGraph from '../charts/EvalGraph';
 import { Button, ResultMark } from '../ui';
@@ -393,6 +394,21 @@ const GameViewer = ({
     [criticalEligible, pgn, side, analysis, showOpponentBlunders]
   );
 
+  /**
+   * «Explicar candidatas» solo en un error propio de una partida larga u OTB
+   * guardada (`markers` es undefined si no), parado en el error o en la jugada
+   * justo antes. Las candidatas útiles son las de la posición ANTES del error:
+   * `markers[].ply` es la posición después de la jugada, o sea `fens[ply - 1]`.
+   */
+  const explainMarker = useMemo(
+    () =>
+      isVariation
+        ? undefined
+        : markers?.find(m => m.kind !== 'opponent_blunder' && (m.ply === ply || m.ply - 1 === ply)),
+    [markers, ply, isVariation]
+  );
+  const explainFen = explainMarker ? fens[explainMarker.ply - 1] : undefined;
+
   const capturePosition: BoardPosition = {
     fen,
     ply,
@@ -656,6 +672,16 @@ const GameViewer = ({
               onPlay={playUci}
             />
           </div>
+        )}
+
+        {explainMarker && explainFen && (
+          <CandidateExplanations
+            key={explainFen}
+            fen={explainFen}
+            title={`Candidatas en la jugada ${explainMarker.moveLabel}`}
+            // Las líneas en vivo solo valen si el motor está mirando justo esa posición.
+            liveLines={showEngine && engineOn && explainFen === fen ? engineState.lines : undefined}
+          />
         )}
 
         {/* Full-game analysis (accuracy / blunders) */}
