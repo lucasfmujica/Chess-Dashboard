@@ -47,7 +47,7 @@ const sansFromPv = (fen: string, pvUci: string[], max = 6): string[] => {
   return sans;
 };
 
-const toLine = (raw: EngineLineRaw, fen: string): EngineLine => {
+export const toLine = (raw: EngineLineRaw, fen: string): EngineLine => {
   const stmWhite = whiteToMove(fen);
   let evalCp: number;
   let evalText: string;

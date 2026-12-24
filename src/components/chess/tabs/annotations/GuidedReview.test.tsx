@@ -37,6 +37,10 @@ vi.mock('recharts', async () => {
 const analysisSpy = vi.hoisted(() => vi.fn());
 vi.mock('../../../../hooks/useGameAnalysis', () => ({ useGameAnalysis: analysisSpy }));
 
+// «Explicar candidatas» gasta cupo de IA: el espía confirma que el repaso nunca la llama solo.
+const explainSpy = vi.hoisted(() => vi.fn());
+vi.mock('../../../../api/client', () => ({ explainCandidateMoves: explainSpy }));
+
 import GuidedReview from './GuidedReview';
 
 // 1.e4 e5 2.Nf3 Nc6 3.Bb5 a6: Blancas se equivoca en las jugadas 1, 3 y 5.
@@ -115,6 +119,25 @@ describe('GuidedReview', () => {
     expect(screen.queryByText(/−\d/)).toBeNull();
     for (const label of errorLabels) expect(screen.queryByText(label)).toBeNull();
     expect(screen.queryByText('¿La jugada correcta estaba en tu lista?')).toBeNull();
+  });
+
+  it('«Explicar candidatas» no aparece antes de revelar y sí después, sin llamar a la API sola', () => {
+    renderReview();
+    expect(screen.queryByRole('button', { name: 'Explicar candidatas' })).toBeNull();
+    expect(screen.queryByText(/Candidatas en la jugada/)).toBeNull();
+
+    click('No sé, mostrar');
+    expect(screen.getByRole('button', { name: 'Explicar candidatas' })).toBeInTheDocument();
+    expect(screen.getByText('Candidatas en la jugada 1')).toBeInTheDocument();
+    expect(explainSpy).not.toHaveBeenCalled();
+  });
+
+  it('en el momento siguiente «Explicar candidatas» vuelve a esconderse hasta revelar', () => {
+    renderReview();
+    click('No sé, mostrar');
+    click('Sí, la descarté');
+    click('Siguiente momento');
+    expect(screen.queryByRole('button', { name: 'Explicar candidatas' })).toBeNull();
   });
 
   it('una jugada correcta revela todo, sin pregunta, y deja avanzar', () => {

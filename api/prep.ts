@@ -3,6 +3,20 @@ import { sql } from './_db.js';
 import { requireSession } from './_auth.js';
 import sessionAuth from './_sessionAuth.js';
 import { CHAT_DAILY_LIMIT, chatTurnsTooBig, isMissingTable } from './_chatLimits.js';
+import {
+  EXPLAIN_ANTHROPIC_EFFORT,
+  EXPLAIN_ANTHROPIC_MODEL,
+  EXPLAIN_ANTHROPIC_THINKING,
+  EXPLAIN_MAX_RETRIES,
+  EXPLAIN_MAX_TOKENS,
+  EXPLAIN_SYSTEM,
+  EXPLAIN_TIMEOUT_MS,
+  buildExplainUserMessage,
+  isTimeoutError,
+  parseExplainResponse,
+  validateExplainRequest,
+  type ExplainRequest,
+} from './_explainCandidates.js';
 import { expandConceptQuery, TERM_WEIGHT } from './_conceptSearch.js';
 import { rowToBlunderDrill, type BlunderDrillRow } from './_blunderDrillMapper.js';
 import { rowToScoutingTarget, type ScoutingTargetRow } from './_scoutingTargetMapper.js';
@@ -1212,6 +1226,113 @@ const diagnosticChat = async (req: VercelRequest, res: VercelResponse) => {
 };
 
 /**
+ * «Explicar candidatas»: una línea por jugada candidata, a pedido.
+ *
+ * Comparte sesión y cupo diario con el chat de diagnóstico (mismo
+ * `chat_usage_daily`), así que no hay migración nueva ni función nueva. El
+ * orden importa: validar la forma, después la config, después gastar cupo.
+ */
+const explainCandidates = async (req: VercelRequest, res: VercelResponse) => {
+  const checked = validateExplainRequest(req.method, req.body);
+  if (!checked.ok) {
+    if (checked.status === 405) res.setHeader('Allow', 'POST');
+    return res.status(checked.status).json({ error: checked.error });
+  }
+  const request: ExplainRequest = checked.value;
+
+  const provider = process.env.ANTHROPIC_API_KEY
+    ? 'anthropic'
+    : process.env.XAI_API_KEY
+      ? 'xai'
+      : null;
+  if (!provider) {
+    return res.status(503).json({
+      error:
+        'No hay clave de narrador configurada. Agregá ANTHROPIC_API_KEY o ' +
+        'XAI_API_KEY a las variables de entorno del proyecto.',
+    });
+  }
+
+  try {
+    if ((await bumpChatUsage()) > CHAT_DAILY_LIMIT) {
+      return res.status(429).json({
+        error: `Límite diario de explicaciones alcanzado (${CHAT_DAILY_LIMIT} pedidos). Probá de nuevo mañana.`,
+      });
+    }
+  } catch (err) {
+    if (isMissingTable(err)) {
+      return res.status(503).json({
+        error:
+          'Falta la tabla chat_usage_daily: aplicá migrations/013_chat_usage_daily.sql antes de explicar candidatas.',
+      });
+    }
+    throw err;
+  }
+
+  try {
+    const userMessage = buildExplainUserMessage(request);
+    let text = '';
+    if (provider === 'anthropic') {
+      // El SDK instalado no tipa thinking 'between_tools'; el cast es solo por ese campo.
+      const params = {
+        model: EXPLAIN_ANTHROPIC_MODEL,
+        max_tokens: EXPLAIN_MAX_TOKENS,
+        thinking: EXPLAIN_ANTHROPIC_THINKING,
+        output_config: { effort: EXPLAIN_ANTHROPIC_EFFORT },
+        system: EXPLAIN_SYSTEM,
+        messages: [{ role: 'user' as const, content: userMessage }],
+      } as unknown as Anthropic.MessageCreateParamsNonStreaming;
+      const message = await new Anthropic().messages.create(params, {
+        signal: AbortSignal.timeout(EXPLAIN_TIMEOUT_MS),
+        maxRetries: EXPLAIN_MAX_RETRIES,
+      });
+      text = message.content.flatMap(b => (b.type === 'text' ? [b.text] : [])).join('');
+    } else {
+      const upstream = await fetch('https://api.x.ai/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${process.env.XAI_API_KEY}`,
+        },
+        body: JSON.stringify({
+          model: 'grok-4.6',
+          max_tokens: EXPLAIN_MAX_TOKENS,
+          reasoning: { effort: 'low' },
+          messages: [
+            { role: 'system', content: EXPLAIN_SYSTEM },
+            { role: 'user', content: userMessage },
+          ],
+        }),
+        signal: AbortSignal.timeout(EXPLAIN_TIMEOUT_MS),
+      });
+      if (!upstream.ok) throw new Error(`xAI respondió ${upstream.status}`);
+      const data = (await upstream.json()) as { choices?: { message?: { content?: string | null } }[] };
+      text = data.choices?.[0]?.message?.content ?? '';
+    }
+
+    const explanations = parseExplainResponse(
+      text,
+      request.candidates.map(c => c.uci)
+    );
+    if (!explanations) {
+      return res.status(502).json({ error: 'El modelo no devolvió explicaciones utilizables. Probá de nuevo.' });
+    }
+    return res.status(200).json({ explanations, provider });
+  } catch (err) {
+    if (isTimeoutError(err)) {
+      return res.status(504).json({ error: 'El modelo tardó demasiado (más de 20 s). Probá de nuevo.' });
+    }
+    if (err instanceof Anthropic.RateLimitError) {
+      return res.status(429).json({ error: 'El modelo está saturado, probá en un momento.' });
+    }
+    if (err instanceof Anthropic.APIError) {
+      return res.status(502).json({ error: `Error del modelo (${err.status})` });
+    }
+    return res.status(502).json({ error: err instanceof Error ? err.message : 'Error del modelo' });
+  }
+};
+
+/**
  * Trampas y patrones: las dos lecturas que cruzan partidas.
  *
  * Las llena el batch local (position_diagnostics.py --traps / --patterns) y acá
@@ -1359,6 +1480,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (resource === 'blunder-drills') return blunderDrills(req, res, itemId);
   if (resource === 'position-diagnostics') return positionDiagnostics(req, res);
   if (resource === 'diagnostic-chat') return diagnosticChat(req, res);
+  if (resource === 'explain-candidates') return explainCandidates(req, res);
   if (resource === 'diagnostic-aggregates') return diagnosticAggregates(req, res);
   if (resource === 'scouting-targets') return scoutingTargets(req, res, itemId);
   if (resource === 'endgame-drills') return endgameDrills(req, res, itemId);
