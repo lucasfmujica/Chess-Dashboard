@@ -311,14 +311,19 @@ const GameViewer = ({
   useEffect(() => {
     const container = moveListRef.current;
     const el = container?.querySelector<HTMLElement>('[data-active="true"]');
-    if (!container || !el) return;
+    if (!container) return;
+    if (!el) {
+      // Al inicio no hay jugada marcada: la planilla vuelve arriba.
+      container.scrollTop = 0;
+      return;
+    }
     const top = el.offsetTop - container.offsetTop;
     const bottom = top + el.offsetHeight;
     if (top < container.scrollTop) container.scrollTop = top;
     else if (bottom > container.scrollTop + container.clientHeight) {
       container.scrollTop = bottom - container.clientHeight;
     }
-  }, [ply]);
+  }, [ply, pgn]);
 
   const rows: { num: number; white?: string; black?: string }[] = [];
   // The sheet always shows the loaded game; a line you try hangs below the move

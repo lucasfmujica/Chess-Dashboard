@@ -45,12 +45,12 @@ export const usePositionDiagnostics = (gameId?: string) => {
   }, [gameId]);
 
   useEffect(() => {
-    if (!gameId) {
-      setDiagnostics([]);
-      setRun(undefined);
-      setState('sin-analizar');
-      return;
-    }
+    // Se vacía al cambiar de partida, sin esperar la respuesta: si tarda o falla,
+    // el tablero mostraría las flechas y casillas de la partida anterior.
+    setDiagnostics([]);
+    setRun(undefined);
+    setState('sin-analizar');
+    if (!gameId) return;
     setLoading(true);
     setError(null);
     refetch()

@@ -53,6 +53,29 @@ describe('flechas del tablero', () => {
     expect(arrowsOnBoard(container)).toEqual(['d2-d4', 'g1-f3']);
   });
 
+  test('al cambiar de partida no quedan flechas de la anterior', async () => {
+    const board = new Chess();
+    h.best = { [board.fen()]: 'g1f3' };
+    for (const [san, best] of [['e4', 'e7e5'], ['e5', 'g1f3'], ['Nf3', 'b8c6']]) {
+      board.move(san);
+      h.best[board.fen()] = best;
+    }
+
+    const { container, rerender } = render(<GameViewer pgn="1. e4 e5 2. Nf3 Nc6" showEngine />);
+    fireEvent.click(screen.getByRole('button', { name: 'Apagado' }));
+    // Se recorre entera, con el motor coincidiendo con la jugada real en cada posición.
+    for (let i = 0; i < 4; i++) {
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Jugada siguiente' })));
+    }
+
+    await act(async () => rerender(<GameViewer pgn="1. d4 d5 2. c4 e6" showEngine />));
+    expect(arrowsOnBoard(container)).toEqual(['g1-f3', 'd2-d4']);
+
+    // Y la vuelta a la primera, como con "Partida anterior".
+    await act(async () => rerender(<GameViewer pgn="1. e4 e5 2. Nf3 Nc6" showEngine />));
+    expect(arrowsOnBoard(container)).toEqual(['g1-f3', 'e2-e4']);
+  });
+
   test('uniqueArrows deja una por par de casillas y conserva la primera', () => {
     expect(
       uniqueArrows([
