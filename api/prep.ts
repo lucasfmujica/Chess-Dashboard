@@ -4,6 +4,10 @@ import { requireSession } from './_auth.js';
 import sessionAuth from './_sessionAuth.js';
 import { CHAT_DAILY_LIMIT, chatTurnsTooBig, isMissingTable } from './_chatLimits.js';
 import {
+  EXPLAIN_ANTHROPIC_EFFORT,
+  EXPLAIN_ANTHROPIC_MODEL,
+  EXPLAIN_ANTHROPIC_THINKING,
+  EXPLAIN_MAX_RETRIES,
   EXPLAIN_MAX_TOKENS,
   EXPLAIN_SYSTEM,
   EXPLAIN_TIMEOUT_MS,
@@ -1269,15 +1273,19 @@ const explainCandidates = async (req: VercelRequest, res: VercelResponse) => {
     const userMessage = buildExplainUserMessage(request);
     let text = '';
     if (provider === 'anthropic') {
-      const message = await new Anthropic().messages.create(
-        {
-          model: 'claude-sonnet-5-5',
-          max_tokens: EXPLAIN_MAX_TOKENS,
-          system: EXPLAIN_SYSTEM,
-          messages: [{ role: 'user', content: userMessage }],
-        },
-        { signal: AbortSignal.timeout(EXPLAIN_TIMEOUT_MS) }
-      );
+      // El SDK instalado no tipa thinking 'between_tools'; el cast es solo por ese campo.
+      const params = {
+        model: EXPLAIN_ANTHROPIC_MODEL,
+        max_tokens: EXPLAIN_MAX_TOKENS,
+        thinking: EXPLAIN_ANTHROPIC_THINKING,
+        output_config: { effort: EXPLAIN_ANTHROPIC_EFFORT },
+        system: EXPLAIN_SYSTEM,
+        messages: [{ role: 'user' as const, content: userMessage }],
+      } as unknown as Anthropic.MessageCreateParamsNonStreaming;
+      const message = await new Anthropic().messages.create(params, {
+        signal: AbortSignal.timeout(EXPLAIN_TIMEOUT_MS),
+        maxRetries: EXPLAIN_MAX_RETRIES,
+      });
       text = message.content.flatMap(b => (b.type === 'text' ? [b.text] : [])).join('');
     } else {
       const upstream = await fetch('https://api.x.ai/v1/chat/completions', {

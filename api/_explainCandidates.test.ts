@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  EXPLAIN_ANTHROPIC_EFFORT,
+  EXPLAIN_ANTHROPIC_MODEL,
+  EXPLAIN_ANTHROPIC_THINKING,
   EXPLAIN_MAX_LINE_CHARS,
+  EXPLAIN_MAX_RETRIES,
+  EXPLAIN_MAX_TOKENS,
   EXPLAIN_SYSTEM,
   buildExplainUserMessage,
   isPlausibleFen,
@@ -220,5 +225,15 @@ describe('isTimeoutError', () => {
     expect(isTimeoutError(new Error('xAI respondió 500'))).toBe(false);
     expect(isTimeoutError(null)).toBe(false);
     expect(isTimeoutError('timeout')).toBe(false);
+  });
+});
+
+describe('pedido a Anthropic', () => {
+  it('fija modelo, razonamiento apagado, esfuerzo bajo, margen de tokens y sin reintentos', () => {
+    expect(EXPLAIN_ANTHROPIC_MODEL).toBe('claude-sonnet-5-5');
+    expect(EXPLAIN_ANTHROPIC_THINKING).toEqual({ type: 'between_tools' });
+    expect(EXPLAIN_ANTHROPIC_EFFORT).toBe('low');
+    expect(EXPLAIN_MAX_TOKENS).toBeGreaterThanOrEqual(1000);
+    expect(EXPLAIN_MAX_RETRIES).toBe(0);
   });
 });

@@ -7,7 +7,20 @@
  */
 
 export const EXPLAIN_TIMEOUT_MS = 20_000;
-export const EXPLAIN_MAX_TOKENS = 400;
+/**
+ * Pedido a Anthropic. Sonnet 5.5 razona por defecto (adaptativo, esfuerzo 'high') y
+ * ese razonamiento cuenta dentro de max_tokens: para una línea por candidata eso
+ * daba 504 por timeout. 'between_tools' apaga el razonamiento previo cuando no hay
+ * herramientas ('disabled' devuelve 400 en este modelo).
+ */
+export const EXPLAIN_ANTHROPIC_MODEL = 'claude-sonnet-5-5';
+/** El SDK instalado (0.115) todavía no tipa 'between_tools'; ver el cast en prep.ts. */
+export const EXPLAIN_ANTHROPIC_THINKING = { type: 'between_tools' } as const;
+export const EXPLAIN_ANTHROPIC_EFFORT = 'low' as const;
+/** Margen por si igual hay algo de razonamiento; el texto visible sigue siendo corto. */
+export const EXPLAIN_MAX_TOKENS = 1000;
+/** Un reintento del SDK duplicaría la espera y se pasaría del timeout de la función. */
+export const EXPLAIN_MAX_RETRIES = 0;
 /** Una oración corta: el prompt pide ~140; esto es el techo duro al leer. */
 export const EXPLAIN_MAX_LINE_CHARS = 180;
 
