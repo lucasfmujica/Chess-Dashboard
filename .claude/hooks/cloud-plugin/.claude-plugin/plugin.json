@@ -1,0 +1,5 @@
+{
+  "name": "jaque-guardrails",
+  "version": "1.0.0",
+  "description": "Activa en las sesiones de la nube las protecciones de Jaque+ (.claude/hooks/protect-files.sh). En cualquier otro repo no hace nada."
+}

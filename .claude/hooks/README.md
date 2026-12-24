@@ -18,6 +18,18 @@ Entiende `bash -c "..."`, `eval`, `$(...)`, heredocs que alimentan un shell, rut
 
 Leer cualquier archivo, crear y editar archivos de migración para revisar en un PR, tests, builds, git, `gh pr create`. Un texto que solo menciona `.env` o `node scripts/init-db.mjs` (un `grep`, un mensaje de commit, un heredoc) no se bloquea: el hook mira el comando que se ejecuta, no cualquier palabra.
 
+## En la nube
+
+Los hilos de un proyecto en claude.ai/code **no corren** los hooks ni aplican `permissions.deny` de `.claude/settings.json`: es así por diseño ([qué toma un hilo del repo](https://code.claude.com/docs/en/claude-projects)) y no se arregla desde ese archivo. Sí cargan los plugins activados en la cuenta, y un plugin puede traer hooks. Por eso existe `cloud-plugin/`:
+
+- `hooks/hooks.json` registra el mismo `PreToolUse`.
+- `run-repo-hook.sh` busca el clon cuyo `origin` es este repo y ejecuta **su** `protect-files.sh`. No copia reglas: un cambio de reglas vale sin reinstalar el plugin.
+- No hace nada en otros repos ni en la compu (`CLAUDE_CODE_REMOTE` distinto de `true`), donde ya corre `settings.json`. Si el clon está pero le falta `protect-files.sh`, bloquea.
+
+Instalarlo (una vez, lo hace Lucas): [Customize > Plugins](https://claude.ai/customize/plugins) > **Add** > **Add marketplace** > `lucasfmujica/Chess-Dashboard`, y agregar `jaque-guardrails`. Vale para las sesiones nuevas. Para comprobarlo, en un hilo nuevo pedí `echo "[$FAKE_TOKEN]"` (variable inexistente): tiene que salir "Bloqueado por .claude/hooks/protect-files.sh".
+
+`permissions.deny` sigue sin aplicarse en la nube: ahí solo queda el hook.
+
 ## Límites
 
 Un hook de Bash no es un sandbox. No ve lo que pasa dentro de un script (`node script.js` que lee el `.env`), variables armadas a mano ni un binario ofuscado. Por eso hay `permissions.deny` y las reglas del `CLAUDE.md`, y los secretos reales no deberían estar en la compu donde corre Claude más tiempo del necesario.
