@@ -11,6 +11,11 @@ export default defineConfig({
   worker: {
     format: 'es',
   },
+  // Vite no ve los imports de un worker al arrancar: descubría el motor recién al
+  // abrir un ejercicio, lo empaquetaba y recargaba la página a mitad de la jugada.
+  optimizeDeps: {
+    include: ['@lichess-org/stockfish-web/sf_19.js'],
+  },
   // Resolve the @components/@hooks/... aliases from tsconfig.json natively
   // (Vite 8 supports this without the vite-tsconfig-paths plugin).
   resolve: {
